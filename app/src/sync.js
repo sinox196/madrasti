@@ -86,6 +86,7 @@ export async function changePassword (current, next) {
   saveSession({ ...session, user })
   return user
 }
+export const publicSchool = () => request('/api/school', null, { auth: false })
 export const listAccounts = async () => (await request('/api/accounts')).accounts
 export const setAccountPassword = (role, password) => request('/api/accounts/password', { role, password })
 

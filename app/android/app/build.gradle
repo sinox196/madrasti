@@ -8,10 +8,10 @@ def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
 android {
-    namespace = "tn.alamal.madrasti"
+    namespace = "com.madrasti.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "tn.alamal.madrasti"
+        applicationId "com.madrasti.app"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode 1
         versionName "2.0.0"

@@ -28,3 +28,5 @@ export const TODAY = '14 déc.'
 // One account per profile; the index is the profile (role) number.
 export const usernames = ['amel.trabelsi', 'youssef.trabelsi', 'ines.mansour', 'sami.benali']
 export const MIN_PASSWORD = 8
+// Identity of the school using the app; the administration edits it in Paramètres.
+export const DEFAULT_SCHOOL = { name: 'Mon école', city: '', year: '2026 – 2027' }

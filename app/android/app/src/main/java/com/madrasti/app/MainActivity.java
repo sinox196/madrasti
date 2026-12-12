@@ -1,4 +1,4 @@
-package tn.alamal.madrasti;
+package com.madrasti.app;
 
 import android.os.Bundle;
 import androidx.activity.EdgeToEdge;

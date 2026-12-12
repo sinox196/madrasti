@@ -8,6 +8,7 @@
 //   GET  /api/state              { version, state }
 //   POST /api/actions            { action, ctx: { k } } -> { version, state }
 //   GET  /api/events             Server-Sent Events: "version" after every change (no data)
+//   GET  /api/school             public: the school's name and city (sign-in screen)
 //   GET  /api/health             liveness and storage check
 // Everything else serves the built web app (app/dist) with an SPA fallback.
 import http from 'node:http'
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url'
 import { createStore } from './store.js'
 import { hashPassword, verifyPassword, dummyHash, newToken, tokenHash, randomPassword, SESSION_DAYS } from './auth.js'
 import { apply, ActionError } from '../shared/reducer.js'
-import { usernames, MIN_PASSWORD } from '../shared/constants.js'
+import { usernames, MIN_PASSWORD, DEFAULT_SCHOOL } from '../shared/constants.js'
 
 const PORT = Number(process.env.PORT) || 3000
 const DIST = fileURLToPath(new URL('../app/dist/', import.meta.url))
@@ -128,6 +129,11 @@ async function serveStatic (req, res, pathname) {
 
 const routes = {
   'GET /api/health': async () => { await store.ping(); return { ok: true, storage: store.kind } },
+
+  'GET /api/school': async () => {
+    const { name, city } = (await store.read()).state.school || DEFAULT_SCHOOL
+    return { name, city }
+  },
 
   'POST /api/login': async (req, ip) => {
     const { username, password } = await readBody(req)

@@ -50,3 +50,11 @@ test('only the administration can reset the demo data', () => {
   const d = apply(apply(initial(), { type: 'pay', i: 0 }, { r: P, k: 0 }), { type: 'reset' }, { r: ADMIN, k: 0 })
   assert.deepEqual(d, initial())
 })
+
+test('the administration names the school, and a reset keeps that name', () => {
+  assert.throws(() => apply(initial(), { type: 'school', name: 'X' }, { r: P, k: 0 }), e => e.status === 403)
+  assert.throws(() => apply(initial(), { type: 'school', name: '  ' }, { r: ADMIN, k: 0 }), /obligatoire/)
+  const named = apply(initial(), { type: 'school', name: 'École Ibn Khaldoun', city: 'Tunis', year: '2026 – 2027' }, { r: ADMIN, k: 0 })
+  assert.equal(named.school.name, 'École Ibn Khaldoun')
+  assert.equal(apply(named, { type: 'reset' }, { r: ADMIN, k: 0 }).school.city, 'Tunis')
+})

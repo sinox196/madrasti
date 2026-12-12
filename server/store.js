@@ -5,7 +5,7 @@ import pg from 'pg'
 import { initial } from '../shared/initial.js'
 import { names, usernames } from '../shared/constants.js'
 
-const ID = 'al-amal'
+const ID = 'school'
 const seedUsers = () => usernames.map((username, role) => ({ role, username, name: names[role], hash: null, must_change: false }))
 
 function memoryStore () {
@@ -61,6 +61,8 @@ export async function createStore (url = process.env.DATABASE_URL) {
     role integer NOT NULL REFERENCES accounts(role) ON DELETE CASCADE,
     expires_at timestamptz NOT NULL
   )`)
+  // Earlier versions stored the state under a school-specific key.
+  await pool.query("UPDATE school_state SET id = $1 WHERE id = 'al-amal' AND NOT EXISTS (SELECT 1 FROM school_state WHERE id = $1)", [ID])
   await pool.query('INSERT INTO school_state (id, version, data) VALUES ($1, 1, $2) ON CONFLICT (id) DO NOTHING', [ID, initial()])
   for (const u of seedUsers()) {
     await pool.query('INSERT INTO accounts (role, username, name) VALUES ($1, $2, $3) ON CONFLICT (role) DO NOTHING', [u.role, u.username, u.name])

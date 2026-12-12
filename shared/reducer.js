@@ -1,7 +1,7 @@
 // Every change to the school data goes through apply(). The app runs it
 // optimistically and the API server runs it again as the source of truth,
 // so both sides always agree on the result.
-import { names, classes, subjects, days, slots, clubs, documentTypes, TODAY } from './constants.js'
+import { names, classes, subjects, days, slots, clubs, documentTypes, TODAY, DEFAULT_SCHOOL } from './constants.js'
 import { initial } from './initial.js'
 
 export class ActionError extends Error {
@@ -35,7 +35,7 @@ const ALL = [0, 1, 2, 3]
 const allowed = {
   silent: ALL, language: ALL, privacy: [0, 1], readAlerts: ALL, seen: ALL, chat: ALL, reset: [3],
   meal: [0], club: [0], toggleTask: [0, 1], justify: [0], complaint: [0], request: [0], book: [0], pay: [0, 3],
-  validate: [3], ready: [3], ticket: [3], addNews: [3], addStudent: [3], schedule: [3],
+  validate: [3], ready: [3], ticket: [3], addNews: [3], addStudent: [3], schedule: [3], school: [3],
   approve: [2, 3], exam: [2, 3], remark: [2, 3],
   addTask: [2], grade: [2], call: [2]
 }
@@ -118,7 +118,10 @@ export function apply (state, action, ctx) {
       notify(d, 'Réponse de la direction · ' + q.title, [0])
       break
     }
-    case 'reset': return initial()
+    case 'reset': return { ...initial(), school: d.school || { ...DEFAULT_SCHOOL } } // keep the school's identity
+    case 'school':
+      d.school = { name: text(a.name, 60), city: text(a.city, 40, false), year: text(a.year, 20, false) }
+      break
     case 'chat': {
       const i = int(a.i, 0, 3)
       if (i === r) fail('Destinataire invalide.')

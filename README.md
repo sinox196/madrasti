@@ -1,4 +1,4 @@
-# Madrasti · École Al Amal
+# Madrasti
 
 School app for **parents, students, teachers and administration**: timetable, homework, grades,
 attendance, messaging, announcements, payments, documents, appointments, canteen, clubs…
@@ -24,6 +24,13 @@ The app applies it at once (works offline, changes are queued) and sends it to `
 the server runs the same reducer inside a Postgres transaction, then notifies every connected
 device through `GET /api/events`. A parent's phone sees the teacher's new homework within a second.
 
+## Your school
+
+Nothing is tied to one school. The administration sets the school's **name, city and school
+year** in **Paramètres → Établissement**. They appear in the menu, on the sign-in screen, on
+receipts and on documents. A new install starts as "Mon école". The demo students, classes and
+timetable are sample data that the school replaces with its own.
+
 ## Accounts and sign-in
 
 Each profile has its own account. The server takes the profile from the session token, never
@@ -46,7 +53,7 @@ from the app, and checks which profile may run which action.
 
 Passwords are hashed with scrypt; sessions last 30 days and are stored hashed. Changing or resetting
 a password signs that profile out of its other devices. Sign-in attempts are rate-limited.
-Only the administration can reset the demo data.
+Only the administration can reset the demo data (the school identity is kept).
 
 ## Run locally
 

@@ -1,9 +1,9 @@
 import './styles.css'
 import { ic, box } from './icons.js'
 import { logo, face, scene } from './art.js'
-import { getState, getSession, commit, onChange, connect, status, login, logout, changePassword, listAccounts, setAccountPassword } from './sync.js'
+import { publicSchool, getState, getSession, commit, onChange, connect, status, login, logout, changePassword, listAccounts, setAccountPassword } from './sync.js'
 import { setupNative, isNative } from './native.js'
-import { roles, names, usernames, classes, subjects, teachers, colors, icons, days, times, end, slots, meals, clubs, documentTypes, MIN_PASSWORD } from '../../shared/constants.js'
+import { roles, names, usernames, classes, subjects, teachers, colors, icons, days, times, end, slots, meals, clubs, documentTypes, MIN_PASSWORD, DEFAULT_SCHOOL } from '../../shared/constants.js'
 
 const $ = s => document.querySelector(s), root = $('#root'), dlg = $('#modal'), drawer = $('#drawer')
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -24,7 +24,11 @@ const panel = (title, body, link = '') => `<section class="panel">${title ? `<di
 const empty = t => `<p class="empty">${t}</p>`
 const see = (p, t = 'Tout voir') => btn('go:' + p, t, 'link')
 const tabs = (arr, val, a, cls = '') => `<div class="tabs ${cls}">${arr.map((t, i) => btn(a + ':' + i, t, i === val ? 'on' : '')).join('')}</div>`
-const school = () => `<div class="school line">${box('school')}${txt('École Al Amal', 'Sfax · 2026 – 2027')}</div>`
+// The school's identity is a setting (Paramètres → Établissement), never hard-coded.
+const info = () => ({ ...DEFAULT_SCHOOL, ...d.school })
+const schoolName = () => esc(info().name)
+const schoolLine = () => [info().city, info().year].filter(Boolean).map(esc).join(' · ')
+const school = () => `<div class="school line">${box('school')}${txt(schoolName(), schoolLine())}</div>`
 const sn = (g, i) => esc(d.students[g]?.[i])
 const pupil = () => sn(k, 0), total = () => d.students.flat().length
 const ownTasks = () => d.tasks.filter(t => t.k === k && (r !== 2 || t.s === 0))
@@ -65,6 +69,7 @@ const searchBar = () => `<label class="find">${ic('search', 19)}<input aria-labe
 
 function render () {
   if (page === 'signedout') return
+  document.title = 'Madrasti · ' + info().name
   const pos = $('.railscroll')?.scrollTop || 0
   const label = r === 3 ? 'Administration' : 'Espace ' + roles[r].toLowerCase()
   document.body.classList.toggle('slim', slim && !mobileQuery.matches)
@@ -77,7 +82,7 @@ function render () {
 }
 
 function openDrawer (search = false) {
-  drawer.innerHTML = `<div class="drawerhead between">${logo}${iconButton('closeDrawer', 'x', 'Fermer le menu')}</div><div class="drawerbody">${btn('roles', face(r, 40) + txt(names[r], roles[r] + ' · École Al Amal') + ic('swap', 19), 'line identity')}${searchBar()}<nav aria-label="Menu des rubriques">${links()}</nav></div>`
+  drawer.innerHTML = `<div class="drawerhead between">${logo}${iconButton('closeDrawer', 'x', 'Fermer le menu')}</div><div class="drawerbody">${btn('roles', face(r, 40) + txt(names[r], roles[r] + ' · ' + schoolName()) + ic('swap', 19), 'line identity')}${searchBar()}<nav aria-label="Menu des rubriques">${links()}</nav></div>`
   drawer.showModal(); $('.drawerbody').scrollTop = 0; if (search) drawer.querySelector('input').focus()
 }
 function adapt () { slim = tabletQuery.matches; drawer.close(); render() }
@@ -102,7 +107,7 @@ function hero () {
   const student = r === 1
   const pick = r === 0
     ? btn('kids', face(k ? 4 : 1, 33) + `<span class="childname">${pupil()} <small><span class="dot"> · </span>${classes[k]}</small></span>` + ic('down', 16), 'child line')
-    : btn(r === 3 ? 'peopleList' : student ? 'go:plan' : 'kids', ic(student ? 'cap' : 'school') + (r === 3 ? 'École Al Amal' : student ? 'Classe de 6ᵉ A' : 'Maths · ' + classes[k]) + (r === 2 ? ic('down', 16) : ''), 'child line')
+    : btn(r === 3 ? 'peopleList' : student ? 'go:plan' : 'kids', ic(student ? 'cap' : 'school') + (r === 3 ? schoolName() : student ? 'Classe de 6ᵉ A' : 'Maths · ' + classes[k]) + (r === 2 ? ic('down', 16) : ''), 'child line')
   return `<section class="hero">${scene}<div><div class="line date">${ic('calendar', 17)}Lundi 14 décembre 2026</div><h1>Bonjour, ${names[r].split(' ')[0]} !</h1>${pick}</div></section>`
 }
 
@@ -145,12 +150,12 @@ function extra () {
     case 'reports': return ribbon('cap', pupil() + ' · ' + classes[k], 'Bulletin du 1er trimestre · 2026 – 2027') + panel('Moyenne générale', `<div class="tally">${avg()} / 20</div><small>Moyenne simple des évaluations publiées</small>` + subjects.map((s, i) => { const v = d.grades[k].filter(g => g.s === i && g.values[0] != null).map(g => g.values[0]); return v.length ? row(box(icons[i], colors[i]), s, '', pill((v.reduce((a, b) => a + b, 0) / v.length).toFixed(1).replace('.', ',') + ' /20')) : '' }).join(''), btn('print', 'Imprimer', 'link'))
     case 'behavior': return (r > 1 ? btn('remark', ic('plus') + 'Ajouter une observation') : '') + panel('Carnet de suivi', d.remarks.filter(t => t.k === k && (r > 1 || t.id === 0)).map(t => row(box('heart', 'rose'), r > 1 ? sn(k, t.id) : esc(t.by), esc(t.text) + ' · ' + esc(t.date))).join('') || empty('Aucune observation.'))
     case 'complaints': return (r === 0 ? btn('complaint', ic('plus') + 'Nouvelle réclamation') : '') + panel('Échanges avec la direction', d.complaints.map((q, h) => row(box('chat', 'blue'), esc(q.title), sn(q.k, 0), pill(q.reply ? 'Répondu' : 'En attente', q.reply ? 'green' : 'orange'), 'ticket:' + h)).join('') || empty('Aucune réclamation en cours.'))
-    case 'transport': return ribbon('bus', 'Ligne 2 · Route de Tunis', 'Trajet de démonstration · Sfax') + panel('Horaires du bus', `<ul class="route">${['Chihia', 'Route de Tunis, km 4', 'Cité El Ons', 'École Al Amal'].map((s, h) => `<li>${txt(s + (r < 2 && h === k ? ' · Mon arrêt' : ''), ['07:05', '07:15', '07:25', '07:45'][h] + ' le matin · ' + ['17:00', '16:50', '16:40', '16:20'][h] + ' au retour')}</li>`).join('')}</ul>`) + (r !== 3 ? btn('chat:3', 'Contacter la direction', 'btn secondary') : '')
+    case 'transport': return ribbon('bus', 'Ligne 2', 'Trajet de démonstration') + panel('Horaires du bus', `<ul class="route">${['Arrêt 1 · Centre-ville', 'Arrêt 2 · Avenue principale', 'Arrêt 3 · Quartier résidentiel', info().name].map((s, h) => `<li>${txt(s + (r < 2 && h === k ? ' · Mon arrêt' : ''), ['07:05', '07:15', '07:25', '07:45'][h] + ' le matin · ' + ['17:00', '16:50', '16:40', '16:20'][h] + ' au retour')}</li>`).join('')}</ul>`) + (r !== 3 ? btn('chat:3', 'Contacter la direction', 'btn secondary') : '')
     case 'lunch': return panel('Menu du 14 au 18 décembre', meals.map((m, h) => row(box('lunch', colors[h]), days[h], m, r === 0 ? btn('meal:' + h, d.meals[k][h] ? 'Annuler' : 'Réserver', 'link') : r === 1 ? (d.meals[k][h] ? pill('Réservé', 'green') : '') : r === 3 ? pill(d.meals.filter(a => a[h]).length + ' rés.') : '')).join('')) + (r === 3 ? '<small>Réservations de la famille de démonstration.</small>' : '')
     case 'clubs': return panel('Clubs de l’école', clubs.map(([t, b, icon], h) => row(box(icon, colors[h]), t, b, r === 0 ? btn('club:' + h, d.clubs[k][h] ? 'Annuler' : 'Inscrire', 'link') : r === 1 ? (d.clubs[k][h] ? pill('Inscrit', 'green') : '') : pill(d.clubs.filter(a => a[h]).length + ' inscrit(s)'))).join(''))
     case 'bills': return panel('Factures de décembre', childList().map(h => row(box('ticket'), sn(h, 0), d.amounts[h] + ' DT · N° 2026-12-0' + (h + 1), pill(d.fees[h] ? 'Réglée' : 'À payer', d.fees[h] ? 'green' : 'orange'), 'pay:' + h)).join('')) + panel('Historique des paiements', childList().map(h => (d.fees[h] ? receipt(h, 'Décembre') : '') + receipt(h, 'Novembre') + receipt(h, 'Octobre')).join(''))
     case 'requests': return panel('À traiter · ' + pending(), [['Documents', 'docs', d.requests.filter(q => !q.ready).length], ['Rendez-vous', 'meet', d.appointments.filter(q => q.with === 3 && !q.ok).length], ['Réclamations', 'complaints', d.complaints.filter(q => !q.reply).length], ...classes.map((s, h) => ['Justificatifs · ' + s, 'att', d.attendance.filter(a => a.k === h && a.state !== 'Présent' && a.reason && !a.valid).length])].map(([title, p, n], h) => row(box(menu[p][1], colors[h]), title, '', pill(n, n ? 'orange' : 'gray'), h >= 3 ? 'checkGroup:' + (h - 3) : 'go:' + p)).join(''))
-    case 'settings': return panel('Mon compte', row(face(r, 46), names[r], roles[r] + ' · ' + usernames[r], '', 'roles') + row(box('settings', 'purple'), 'Mot de passe', 'Changer mon mot de passe', pill('Modifier'), 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Activer un compte, réinitialiser un mot de passe', pill('Gérer'), 'accounts') : '')) + panel('Préférences', '' + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Se déconnecter de cet appareil', '', 'signout') + (r === 3 ? row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset') : '')) + syncPanel()
+    case 'settings': return panel('Mon compte', row(face(r, 46), names[r], roles[r] + ' · ' + usernames[r], '', 'roles') + row(box('settings', 'purple'), 'Mot de passe', 'Changer mon mot de passe', pill('Modifier'), 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Activer un compte, réinitialiser un mot de passe', pill('Gérer'), 'accounts') : '')) + (r === 3 ? panel('Établissement', row(box('school', 'blue'), schoolName(), schoolLine() || 'Ville et année scolaire non renseignées', pill('Modifier'), 'schoolForm')) : '') + panel('Préférences', '' + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Se déconnecter de cet appareil', '', 'signout') + (r === 3 ? row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset') : '')) + syncPanel()
   }
 }
 function syncPanel () {
@@ -167,7 +172,7 @@ function detail () {
     att: () => (r === 2 ? btn('call', ic('person') + 'Faire l’appel du jour') : '') + panel('Absences et retards', abs().map(a => row(box('clock', a.state === 'Absent' ? 'rose' : 'orange'), (r > 1 ? sn(k, a.id) + ' · ' : '') + (a.state === 'Absent' ? 'Absence' : 'Retard'), esc(a.date) + ' · Maths' + (a.reason ? ' · ' + esc(a.reason) : ''), a.valid ? pill('Justifié', 'green') : a.reason ? (r === 3 ? btn('validate:' + d.attendance.indexOf(a), 'Valider', 'link') : pill('En attente', 'orange')) : r === 0 ? btn('justify:' + d.attendance.indexOf(a), 'Justifier', 'link') : pill('À justifier', 'rose'))).join('') || empty('Aucune absence ni aucun retard.')),
     msg: () => panel('Conversations', roles.map((t, i) => { if (i === r || i + r === 1) return ''; const a = thread(i), n = a.filter(m => m.to === r && !m.seen).length; return row(face(i, 45), names[i], t + ' · ' + (a.length ? esc(a.at(-1).text.slice(0, 65)) : 'Nouvelle conversation'), n ? pill(n) : ic('chat'), 'chat:' + i) }).join('')),
     news: () => (r === 3 ? add('addNews', 'Publier une annonce') : '') + panel('', newsList()),
-    fees: () => panel(r === 3 ? 'Famille Trabelsi · Décembre 2026' : 'Scolarité · Décembre 2026', d.fees.map((paid, i) => r === 0 && i !== k ? '' : row(box('wallet', paid ? 'green' : 'rose'), sn(i, 0), d.amounts[i] + ' DT · ' + (paid ? 'Réglé' : 'Échéance le 18 déc.'), pill(paid ? 'Reçu' : r === 0 ? 'Payer' : 'Encaisser', paid ? 'green' : 'purple'), 'pay:' + i)).join('')) + '<small>Simulation uniquement. Aucun débit réel.</small>',
+    fees: () => panel(r === 3 ? 'Famille ' + esc(d.students[0][0].split(' ').slice(1).join(' ')) + ' · Décembre 2026' : 'Scolarité · Décembre 2026', d.fees.map((paid, i) => r === 0 && i !== k ? '' : row(box('wallet', paid ? 'green' : 'rose'), sn(i, 0), d.amounts[i] + ' DT · ' + (paid ? 'Réglé' : 'Échéance le 18 déc.'), pill(paid ? 'Reçu' : r === 0 ? 'Payer' : 'Encaisser', paid ? 'green' : 'purple'), 'pay:' + i)).join('')) + '<small>Simulation uniquement. Aucun débit réel.</small>',
     docs: () => (r === 0 ? add('request', 'Demander un document') : '') + panel('Documents scolaires', (r !== 3 ? row(box('chart'), 'Relevé de notes', 'Premier trimestre', pill('Consulter'), 'go:grades') : '') + d.requests.map((q, i) => r !== 3 && q.k !== k ? '' : row(box('file', 'blue'), esc(q.title), sn(q.k, 0), q.ready ? pill('Ouvrir', 'green') : r === 3 ? pill('Préparer') : pill('En attente', 'orange'), q.ready ? 'doc:' + i : r === 3 ? 'ready:' + i : '')).join('') || empty('Aucune demande de document.')),
     meet: () => (r === 0 ? add('book', 'Demander un rendez-vous') : '') + panel('Samedi 19 décembre', d.appointments.map((a, i) => r !== 0 && a.with !== r ? '' : row(box('calendar', 'purple'), a.hour + ' · ' + names[r === 0 ? a.with : 0], sn(a.k, 0) + ' · ' + esc(a.subject), a.ok ? pill('Confirmé', 'green') : r === 0 ? pill('En attente', 'orange') : btn('approve:' + i, 'Confirmer', 'link'))).join('') || empty('Aucun rendez-vous prévu.')),
     people: () => (r === 3 ? add('addStudent', 'Inscrire un élève') : '') + panel('Liste des élèves', d.students[k].map((n, i) => row(box('person', colors[i % 5]), esc(n), classes[k], pill('Fiche', 'gray'), 'student:' + i)).join('')),
@@ -186,8 +191,10 @@ function signedOut (message = '') {
 <label>Mot de passe<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
 <p class="error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
 <button class="btn">Se connecter</button></form></section>
-<p class="empty">École Al Amal · Sfax<br><small>Pas encore de mot de passe ? Demandez-le à l’administration.</small></p></div>`
+<p class="empty"><span class="schoolname"></span><small>Pas encore de mot de passe ? Demandez-le à l’administration.</small></p></div>`
   window.scrollTo(0, 0)
+  document.title = 'Madrasti'
+  publicSchool().then(sc => { const el = root.querySelector('.schoolname'); if (el && sc?.name) el.innerHTML = esc([sc.name, sc.city].filter(Boolean).join(' · ')) + '<br>' }).catch(() => {})
 }
 
 // After an administrator sets a temporary password, the user picks their own.
@@ -250,6 +257,7 @@ function dispatch (action) {
       if (status().pending && page !== 'signedout') form('Se déconnecter', 'signout', `<p>${status().pending} modification(s) n’ont pas encore été envoyées et seront perdues.</p>`, 'Se déconnecter quand même')
       else { logout(); signedOut() }
       break
+    case 'schoolForm': form('Établissement', 'school', field('name', 'Nom de l’établissement', 'text', info().name) + `<label>Ville<input name="city" type="text" value="${esc(info().city)}" maxlength="40" data-optional></label>` + `<label>Année scolaire<input name="year" type="text" value="${esc(info().year)}" maxlength="20" data-optional></label>` + '<small>Ces informations apparaissent dans l’application, sur les reçus et les documents.</small>', 'Enregistrer'); break
     case 'pick': {
       // Only selects the profile: the username stays for the person to type.
       const f = root.querySelector('[data-form=login]')
@@ -282,7 +290,7 @@ function dispatch (action) {
       update(on ? (a === 'meal' ? 'Repas réservé' : 'Inscription confirmée') : 'Annulation confirmée')
       break
     }
-    case 'receipt': modal('Reçu de démonstration', row(box('ticket', 'green'), sn(i, 0), esc(y) + ' 2026 · ' + classes[i], pill(d.amounts[i] + ' DT')) + '<p>École Al Amal · Scolarité réglée</p>'); break
+    case 'receipt': modal('Reçu de démonstration', row(box('ticket', 'green'), sn(i, 0), esc(y) + ' 2026 · ' + classes[i], pill(d.amounts[i] + ' DT')) + `<p>${schoolName()} · Scolarité réglée</p>`); break
     case 'checkGroup': k = i; go('att'); break
     case 'go': go(x); break
     case 'close': close(); break
@@ -330,7 +338,7 @@ function dispatch (action) {
     case 'addNews': form('Nouvelle annonce', a, field('title', 'Titre') + area('Message à toute l’école'), 'Publier'); break
     case 'pay': {
       const info = row(box('wallet', 'green'), sn(i, 0), 'Décembre · ' + classes[i], pill(d.amounts[i] + ' DT'))
-      if (d.fees[i]) modal('Reçu de démonstration', info + '<p>École Al Amal · Réglé le 14 décembre 2026</p>')
+      if (d.fees[i]) modal('Reçu de démonstration', info + `<p>${schoolName()} · Réglé le 14 décembre 2026</p>`)
       else form('Paiement simulé', action, info + '<p>Aucune carte bancaire requise. Ce paiement est fictif.</p>', 'Confirmer · ' + d.amounts[i] + ' DT')
       break
     }
@@ -338,7 +346,7 @@ function dispatch (action) {
     case 'ready': act({ type: 'ready', i }); update('Document préparé'); break
     case 'doc': {
       const t = d.requests[i]; if (!t) return
-      modal(esc(t.title), `<div class="stack"><h3>École Al Amal · Sfax</h3><p>La direction atteste que ${sn(t.k, 0)} ${t.title.startsWith('Certificat') ? 'fréquente la classe de' : 'est inscrit(e) en classe de'} ${classes[t.k]} pour l’année 2026 – 2027.</p><small>Exemple fictif · Sans valeur officielle</small></div>`)
+      modal(esc(t.title), `<div class="stack"><h3>${[schoolName(), esc(info().city)].filter(Boolean).join(' · ')}</h3><p>La direction atteste que ${sn(t.k, 0)} ${t.title.startsWith('Certificat') ? 'fréquente la classe de' : 'est inscrit(e) en classe de'} ${classes[t.k]} pour l’année 2026 – 2027.</p><small>Exemple fictif · Sans valeur officielle</small></div>`)
       break
     }
     case 'book': form('Réunion du 19 décembre', a, select('group', 'Enfant', d.students.map(s => s[0]), k) + select('who', 'Avec', ['Inès Mansour · Mathématiques', 'Sami Ben Ali · Direction']) + select('slot', 'Heure', slots) + field('subject', 'Sujet'), 'Demander le rendez-vous'); break
@@ -390,7 +398,7 @@ document.addEventListener('submit', e => {
   e.preventDefault()
   const f = e.target, [a, x] = f.dataset.form.split(':'), i = +x, v = Object.fromEntries(new FormData(f))
   if (['login', 'firstPassword', 'password', 'acct', 'signout'].includes(a)) return account(f, a, i, v)
-  for (const el of f.querySelectorAll('textarea,input[type=text]')) if (!el.value.trim()) return invalid(el, 'Ce champ est obligatoire.')
+  for (const el of f.querySelectorAll('textarea,input[type=text]:not([data-optional])')) if (!el.value.trim()) return invalid(el, 'Ce champ est obligatoire.')
   for (const n in v) v[n] = v[n].trim()
   let ok = 'Enregistré'
   try {
@@ -410,6 +418,7 @@ document.addEventListener('submit', e => {
       case 'pay': act({ type: 'pay', i }); ok = 'Paiement simulé enregistré'; break
       case 'request': k = +v.group; act({ type: 'request', group: k, doc: +v.doc }); ok = 'Demande envoyée'; break
       case 'book': act({ type: 'book', group: +v.group, who: +v.who, slot: +v.slot, subject: v.subject }); ok = 'Demande envoyée'; break
+      case 'school': act({ type: 'school', name: v.name, city: v.city, year: v.year }); ok = 'Établissement mis à jour'; break
       case 'addStudent': k = +v.group; act({ type: 'addStudent', group: k, name: v.name }); ok = 'Élève inscrit'; break
     }
   } catch (err) {

@@ -1,5 +1,8 @@
-// Seed data for the demo school (École Al Amal, Sfax).
+// Seed data for a demo school. The school's name, city and year are settings.
+import { DEFAULT_SCHOOL } from './constants.js'
+
 export const initial = () => ({
+  school: { ...DEFAULT_SCHOOL },
   students: [
     ['Youssef Trabelsi', 'Nour Gharbi', 'Elyes Jebali', 'Aziz Kallel', 'Lina Chebbi'],
     ['Meriem Trabelsi', 'Rayane Ayadi', 'Selim Ben Ali', 'Hana Feki']
@@ -29,8 +32,8 @@ export const initial = () => ({
       date: '11 déc.'
     },
     {
-      ar: ['زيارة متحف صفاقس', 'ستنظّم المدرسة زيارة لفائدة تلاميذ الخامسة والسادسة يوم 18 ديسمبر على الساعة التاسعة صباحًا. الرجاء إحضار وجبة خفيفة وقارورة ماء.'],
-      title: 'Sortie au musée de Sfax',
+      ar: ['زيارة المتحف', 'ستنظّم المدرسة زيارة لفائدة تلاميذ الخامسة والسادسة يوم 18 ديسمبر على الساعة التاسعة صباحًا. الرجاء إحضار وجبة خفيفة وقارورة ماء.'],
+      title: 'Sortie au musée',
       body: 'La sortie des classes de 5ᵉ et 6ᵉ aura lieu le 18 décembre à 9 h. Prévoir un goûter et une bouteille d’eau.',
       date: '9 déc.'
     }
