@@ -180,7 +180,7 @@ function detail () {
 function signedOut (message = '') {
   close(); drawer.close(); page = 'signedout'; document.body.classList.remove('slim'); $('.sync').hidden = true
   root.innerHTML = `<div class="choices">${logo}<section class="panel"><form data-form="login" class="stack" novalidate>
-<div><h2>Connexion</h2><span class="sub">Choisissez votre profil puis saisissez votre mot de passe.</span></div>
+<div><h2>Connexion</h2><span class="sub">Choisissez votre profil, puis saisissez votre identifiant et votre mot de passe.</span></div>
 <div class="profiles">${['Parent', 'Élève', 'Prof', 'Admin'].map((t, h) => btn('pick:' + h, face(h, 34) + `<span>${t}</span>`, 'pick').replace('type=', `aria-label="${roles[h]}" type=`)).join('')}</div>
 <label>Identifiant<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required></label>
 <label>Mot de passe<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
@@ -250,7 +250,14 @@ function dispatch (action) {
       if (status().pending && page !== 'signedout') form('Se déconnecter', 'signout', `<p>${status().pending} modification(s) n’ont pas encore été envoyées et seront perdues.</p>`, 'Se déconnecter quand même')
       else { logout(); signedOut() }
       break
-    case 'pick': { const f = root.querySelector('[data-form=login]'); f.elements.username.value = usernames[i]; root.querySelectorAll('.pick').forEach((b, h) => b.classList.toggle('on', h === i)); f.elements.password.focus(); break }
+    case 'pick': {
+      // Only selects the profile: the username stays for the person to type.
+      const f = root.querySelector('[data-form=login]')
+      f.dataset.role = i
+      root.querySelectorAll('.pick').forEach((b, h) => { b.classList.toggle('on', h === i); b.setAttribute('aria-pressed', h === i) })
+      f.elements.username.focus()
+      break
+    }
     case 'password': modal('Changer le mot de passe', passwordForm('password')); break
     case 'accounts':
       modal('Comptes des profils', '<p class="empty">Chargement…</p>')
@@ -362,7 +369,12 @@ async function account (f, a, i, v) {
   if ((a === 'password' || a === 'firstPassword') && v.next !== v.again) return show('Les deux nouveaux mots de passe ne correspondent pas.')
   if (submit) { submit.disabled = true; submit.textContent = 'Patientez…' }
   try {
-    if (a === 'login') { await login(v.username.trim(), v.password); return enter() }
+    if (a === 'login') {
+      const picked = f.dataset.role === undefined ? null : +f.dataset.role
+      const user = await login(v.username.trim(), v.password)
+      if (picked !== null && user.role !== picked) { logout(); return show(`Ce compte n’est pas un compte ${roles[picked]}.`) }
+      return enter()
+    }
     if (a === 'firstPassword') { await changePassword(v.current, v.next); toast('Mot de passe enregistré'); return enter() }
     if (a === 'password') { await changePassword(v.current, v.next); return update('Mot de passe modifié') }
     if (a === 'acct') { await setAccountPassword(i, v.pw.trim()); dispatch('accounts'); return toast('Mot de passe temporaire enregistré') }
