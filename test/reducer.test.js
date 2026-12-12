@@ -45,7 +45,8 @@ test('out-of-range indexes are rejected', () => {
   assert.throws(() => apply(initial(), { type: 'silent' }, { r: 9, k: 0 }))
 })
 
-test('reset restores the seed data', () => {
-  const d = apply(apply(initial(), { type: 'pay', i: 0 }, { r: P, k: 0 }), { type: 'reset' }, { r: P, k: 0 })
+test('only the administration can reset the demo data', () => {
+  assert.throws(() => apply(initial(), { type: 'reset' }, { r: P, k: 0 }), e => e.status === 403)
+  const d = apply(apply(initial(), { type: 'pay', i: 0 }, { r: P, k: 0 }), { type: 'reset' }, { r: ADMIN, k: 0 })
   assert.deepEqual(d, initial())
 })

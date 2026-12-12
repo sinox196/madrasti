@@ -1,15 +1,23 @@
 // Madrasti API + web app server.
-//   GET  /api/health   liveness and storage check
-//   GET  /api/state    { version, state }
-//   POST /api/actions  { action, ctx: { r, k } } -> { version, state }
-//   GET  /api/events   Server-Sent Events: "version" after every change
+//   POST /api/login              { username, password } -> { token, user }
+//   POST /api/logout             end this session
+//   GET  /api/me                 { user }
+//   POST /api/password           { current, next } change my password
+//   GET  /api/accounts           administration: the four profile accounts
+//   POST /api/accounts/password  administration: { role, password } set a temporary password
+//   GET  /api/state              { version, state }
+//   POST /api/actions            { action, ctx: { k } } -> { version, state }
+//   GET  /api/events             Server-Sent Events: "version" after every change (no data)
+//   GET  /api/health             liveness and storage check
 // Everything else serves the built web app (app/dist) with an SPA fallback.
 import http from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import { join, extname, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createStore } from './store.js'
+import { hashPassword, verifyPassword, dummyHash, newToken, tokenHash, randomPassword, SESSION_DAYS } from './auth.js'
 import { apply, ActionError } from '../shared/reducer.js'
+import { usernames, MIN_PASSWORD } from '../shared/constants.js'
 
 const PORT = Number(process.env.PORT) || 3000
 const DIST = fileURLToPath(new URL('../app/dist/', import.meta.url))
@@ -22,29 +30,48 @@ const TYPES = {
 
 const store = await createStore()
 const clients = new Set()
-let queue = Promise.resolve() // serialize writes within this instance
+let queue = Promise.resolve() // serialize state writes within this instance
 
-// Tiny fixed-window rate limit per client IP for writes.
-const hits = new Map()
-setInterval(() => hits.clear(), 60_000).unref()
-const limited = ip => { const n = (hits.get(ip) || 0) + 1; hits.set(ip, n); return n > 120 }
+// First start: give the administration account a password so someone can
+// sign in and activate the other profiles. ADMIN_PASSWORD wins if set.
+{
+  const admin = await store.user(3)
+  if (!admin.hash) {
+    const fromEnv = process.env.ADMIN_PASSWORD || ''
+    const usable = fromEnv.length >= MIN_PASSWORD
+    const password = usable ? fromEnv : randomPassword()
+    await store.setPassword(3, await hashPassword(password), !usable)
+    console.log(usable
+      ? `Administration account "${usernames[3]}" initialised from ADMIN_PASSWORD.`
+      : `Administration account "${usernames[3]}" initial password: ${password} (must be changed at first sign-in)`)
+  }
+}
+
+// Fixed-window rate limits.
+function limiter (max, windowMs) {
+  const hits = new Map()
+  setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (v.reset < now) hits.delete(k) }, windowMs).unref()
+  return key => {
+    const now = Date.now(), h = hits.get(key)
+    if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); return false }
+    return ++h.n > max
+  }
+}
+const writeLimit = limiter(120, 60_000)
+const loginIpLimit = limiter(30, 15 * 60_000)
+const loginUserLimit = limiter(10, 15 * 60_000)
 
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, OPTIONS',
-  'access-control-allow-headers': 'content-type',
+  'access-control-allow-headers': 'content-type, authorization',
   'access-control-max-age': '86400'
 }
-const security = {
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
-  'x-frame-options': 'DENY'
-}
+const security = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }
 
 function send (res, status, body, headers = {}) {
-  const json = JSON.stringify(body)
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...cors, ...security, ...headers })
-  res.end(json)
+  res.end(JSON.stringify(body))
 }
 
 function readBody (req) {
@@ -62,6 +89,24 @@ function readBody (req) {
   })
 }
 
+const publicUser = u => ({ role: u.role, username: u.username, name: u.name, mustChange: !!u.must_change })
+
+// Resolve the signed-in account from "Authorization: Bearer <token>".
+async function authenticate (req, { allowMustChange = false } = {}) {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization || '')?.[1]
+  const session = token && await store.session(tokenHash(token))
+  if (!session) throw new ActionError('Session expirée. Veuillez vous reconnecter.', 401)
+  const user = await store.user(session.role)
+  if (user.must_change && !allowMustChange) throw new ActionError('Choisissez un nouveau mot de passe pour continuer.', 403)
+  return { user, hash: tokenHash(token) }
+}
+
+function checkPassword (password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw new ActionError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`)
+  if (password.length > 128) throw new ActionError('Mot de passe trop long.')
+  return password
+}
+
 function broadcast (version) {
   for (const res of clients) res.write(`event: version\ndata: ${version}\n\n`)
 }
@@ -72,14 +117,82 @@ async function serveStatic (req, res, pathname) {
   let info = await stat(file).catch(() => null)
   if (!info || info.isDirectory()) { file = join(DIST, 'index.html'); info = await stat(file).catch(() => null) }
   if (!info) return send(res, 404, { error: 'Web app not built. Run npm run build.' })
-  const type = TYPES[extname(file)] || 'application/octet-stream'
-  const immutable = file.includes(`${DIST}assets`)
+  const immutable = file.startsWith(join(DIST, 'assets'))
   res.writeHead(200, {
-    'content-type': type,
+    'content-type': TYPES[extname(file)] || 'application/octet-stream',
     'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
     ...security
   })
   res.end(req.method === 'HEAD' ? undefined : await readFile(file))
+}
+
+const routes = {
+  'GET /api/health': async () => { await store.ping(); return { ok: true, storage: store.kind } },
+
+  'POST /api/login': async (req, ip) => {
+    const { username, password } = await readBody(req)
+    const name = String(username || '').trim().toLowerCase().slice(0, 60)
+    if (loginIpLimit(ip) || loginUserLimit(name)) throw new ActionError('Trop de tentatives. Réessayez dans quelques minutes.', 429)
+    const user = name && await store.userByName(name)
+    const ok = await verifyPassword(String(password || ''), user?.hash || dummyHash)
+    if (!user?.hash || !ok) throw new ActionError('Identifiant ou mot de passe incorrect.', 401)
+    const token = newToken()
+    await store.createSession(tokenHash(token), user.role, Date.now() + SESSION_DAYS * 864e5)
+    return { token, user: publicUser(user) }
+  },
+
+  'POST /api/logout': async req => {
+    const { hash } = await authenticate(req, { allowMustChange: true })
+    await store.deleteSession(hash)
+    return { ok: true }
+  },
+
+  'GET /api/me': async req => ({ user: publicUser((await authenticate(req, { allowMustChange: true })).user) }),
+
+  'POST /api/password': async req => {
+    const { user, hash } = await authenticate(req, { allowMustChange: true })
+    const { current, next } = await readBody(req)
+    if (!await verifyPassword(String(current || ''), user.hash)) throw new ActionError('Mot de passe actuel incorrect.', 400)
+    if (checkPassword(next) === current) throw new ActionError('Choisissez un mot de passe différent de l’actuel.')
+    await store.setPassword(user.role, await hashPassword(next), false)
+    await store.deleteSessionsFor(user.role, hash) // sign out other devices
+    return { user: publicUser({ ...user, must_change: false }) }
+  },
+
+  'GET /api/accounts': async req => {
+    const { user } = await authenticate(req)
+    if (user.role !== 3) throw new ActionError('Réservé à l’administration.', 403)
+    return { accounts: (await store.users()).map(u => ({ ...publicUser(u), active: !!u.hash })) }
+  },
+
+  'POST /api/accounts/password': async req => {
+    const { user } = await authenticate(req)
+    if (user.role !== 3) throw new ActionError('Réservé à l’administration.', 403)
+    const { role, password } = await readBody(req)
+    if (![0, 1, 2].includes(role)) throw new ActionError('Compte invalide.')
+    await store.setPassword(role, await hashPassword(checkPassword(password)), true)
+    await store.deleteSessionsFor(role)
+    return { ok: true }
+  },
+
+  'GET /api/state': async req => { await authenticate(req); return store.read() },
+
+  'POST /api/actions': async (req, ip) => {
+    if (writeLimit(ip)) throw new ActionError('Trop de requêtes, réessayez dans une minute.', 429)
+    const { user } = await authenticate(req)
+    const { action, ctx } = await readBody(req)
+    // The profile always comes from the session, never from the client.
+    const run = queue.then(() => store.update(state => apply(state, action, { r: user.role, k: ctx?.k ?? 0 })))
+    queue = run.catch(() => {})
+    try {
+      const doc = await run
+      broadcast(doc.version)
+      return doc
+    } catch (e) {
+      if (e instanceof ActionError) { e.body = { error: e.message, ...(await store.read()) } }
+      throw e
+    }
+  }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -87,28 +200,8 @@ const server = http.createServer(async (req, res) => {
   const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim()
   try {
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end() }
-
-    if (url.pathname === '/api/health') {
-      await store.ping()
-      return send(res, 200, { ok: true, storage: store.kind })
-    }
-    if (url.pathname === '/api/state' && req.method === 'GET') {
-      return send(res, 200, await store.read())
-    }
-    if (url.pathname === '/api/actions' && req.method === 'POST') {
-      if (limited(ip)) return send(res, 429, { error: 'Trop de requêtes, réessayez dans une minute.' })
-      const { action, ctx } = await readBody(req)
-      const run = queue.then(() => store.update(state => apply(state, action, ctx)))
-      queue = run.catch(() => {})
-      try {
-        const doc = await run
-        broadcast(doc.version)
-        return send(res, 200, doc)
-      } catch (e) {
-        if (e instanceof ActionError) return send(res, e.status, { error: e.message, ...(await store.read()) })
-        throw e
-      }
-    }
+    const route = routes[`${req.method} ${url.pathname}`]
+    if (route) return send(res, 200, await route(req, ip))
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no', ...cors })
       const { version } = await store.read()
@@ -122,7 +215,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' })
     return serveStatic(req, res, url.pathname)
   } catch (e) {
-    if (e instanceof ActionError) return send(res, e.status, { error: e.message })
+    if (e instanceof ActionError) return send(res, e.status, e.body || { error: e.message })
     console.error(e)
     return send(res, 500, { error: 'Erreur du serveur.' })
   }

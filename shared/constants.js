@@ -25,3 +25,6 @@ export const clubs = [
 ]
 // The demo school year is frozen on this day so the dataset stays coherent.
 export const TODAY = '14 déc.'
+// One account per profile; the index is the profile (role) number.
+export const usernames = ['amel.trabelsi', 'youssef.trabelsi', 'ines.mansour', 'sami.benali']
+export const MIN_PASSWORD = 8

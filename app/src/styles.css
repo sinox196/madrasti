@@ -58,3 +58,13 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 .native .bubble,.native p{-webkit-user-select:text;user-select:text}
 .native [data-a=print]{display:none}
 .sync{position:fixed;z-index:9;left:50%;transform:translateX(-50%);top:calc(max(env(safe-area-inset-top),var(--safe-area-inset-top,0px)) + 6px);font-size:12px;font-weight:bold;padding:4px 12px;border-radius:20px;background:#fff0d9;color:#cd6b0d;box-shadow:0 2px 8px #1d1b4a14}
+/* ---- Sign-in ---- */
+.choices .panel{padding:24px}.choices h2{font-size:22px}
+.profiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pick{display:grid;justify-items:center;gap:6px;padding:10px 4px;border:1px solid var(--line);border-radius:14px;background:#fff;font-size:13px;font-weight:bold;color:#535d79;text-align:center}
+.pick.on{border-color:var(--purple);background:#eeeaff;color:var(--purple)}
+.error{color:#cf4866;font-size:14px;font-weight:bold;margin:0}
+.btn:disabled{opacity:.65;cursor:progress}
+.link.mid{justify-content:center;width:100%}
+@media(max-width:400px){.choices{margin:4vh auto;padding:14px}.choices .panel{padding:18px}.pick span{font-size:12px}}
+.choices{padding-top:max(20px,env(safe-area-inset-top))}

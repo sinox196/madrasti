@@ -1,19 +1,15 @@
 import './styles.css'
 import { ic, box } from './icons.js'
 import { logo, face, scene } from './art.js'
-import { getState, commit, onChange, connect, status } from './sync.js'
+import { getState, getSession, commit, onChange, connect, status, login, logout, changePassword, listAccounts, setAccountPassword } from './sync.js'
 import { setupNative, isNative } from './native.js'
-import { roles, names, classes, subjects, teachers, colors, icons, days, times, end, slots, meals, clubs, documentTypes } from '../../shared/constants.js'
+import { roles, names, usernames, classes, subjects, teachers, colors, icons, days, times, end, slots, meals, clubs, documentTypes, MIN_PASSWORD } from '../../shared/constants.js'
 
 const $ = s => document.querySelector(s), root = $('#root'), dlg = $('#modal'), drawer = $('#drawer')
 const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
 
 // ---- UI state -------------------------------------------------------------
-const PROFILE = 'madrasti.profile'
-let d = getState(), r = 0, k = 0, page = 'home', day = 0, filter = 0, timer, chatWith = null
-const saved = Number(localStorage.getItem(PROFILE))
-const hasProfile = localStorage.getItem(PROFILE) !== null && saved >= 0 && saved <= 3
-if (hasProfile) r = saved
+let d = getState(), r = getSession()?.user.role ?? 0, k = 0, page = 'home', day = 0, filter = 0, timer, chatWith = null
 
 const ctx = () => ({ r, k })
 const act = action => { d = commit(action, ctx()); return d }
@@ -154,7 +150,7 @@ function extra () {
     case 'clubs': return panel('Clubs de l’école', clubs.map(([t, b, icon], h) => row(box(icon, colors[h]), t, b, r === 0 ? btn('club:' + h, d.clubs[k][h] ? 'Annuler' : 'Inscrire', 'link') : r === 1 ? (d.clubs[k][h] ? pill('Inscrit', 'green') : '') : pill(d.clubs.filter(a => a[h]).length + ' inscrit(s)'))).join(''))
     case 'bills': return panel('Factures de décembre', childList().map(h => row(box('ticket'), sn(h, 0), d.amounts[h] + ' DT · N° 2026-12-0' + (h + 1), pill(d.fees[h] ? 'Réglée' : 'À payer', d.fees[h] ? 'green' : 'orange'), 'pay:' + h)).join('')) + panel('Historique des paiements', childList().map(h => (d.fees[h] ? receipt(h, 'Décembre') : '') + receipt(h, 'Novembre') + receipt(h, 'Octobre')).join(''))
     case 'requests': return panel('À traiter · ' + pending(), [['Documents', 'docs', d.requests.filter(q => !q.ready).length], ['Rendez-vous', 'meet', d.appointments.filter(q => q.with === 3 && !q.ok).length], ['Réclamations', 'complaints', d.complaints.filter(q => !q.reply).length], ...classes.map((s, h) => ['Justificatifs · ' + s, 'att', d.attendance.filter(a => a.k === h && a.state !== 'Présent' && a.reason && !a.valid).length])].map(([title, p, n], h) => row(box(menu[p][1], colors[h]), title, '', pill(n, n ? 'orange' : 'gray'), h >= 3 ? 'checkGroup:' + (h - 3) : 'go:' + p)).join(''))
-    case 'settings': return panel('Mon profil', row(face(r, 46), names[r], roles[r], pill('Changer'), 'roles') + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Quitter le profil de démonstration', '', 'signout') + row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset')) + syncPanel()
+    case 'settings': return panel('Mon compte', row(face(r, 46), names[r], roles[r] + ' · ' + usernames[r], '', 'roles') + row(box('settings', 'purple'), 'Mot de passe', 'Changer mon mot de passe', pill('Modifier'), 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Activer un compte, réinitialiser un mot de passe', pill('Gérer'), 'accounts') : '')) + panel('Préférences', '' + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Se déconnecter de cet appareil', '', 'signout') + (r === 3 ? row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset') : '')) + syncPanel()
   }
 }
 function syncPanel () {
@@ -164,7 +160,7 @@ function syncPanel () {
 
 function detail () {
   const add = (a, t) => btn(a, ic('plus', 18) + t), content = {
-    more: () => panel('', routes().filter(p => !mainNav().includes(p)).map(p => row(box(menu[p][1]), menu[p][0], '', '', 'go:' + p)).join('') + row(box('swap', 'orange'), 'Changer de profil', roles[r], '', 'roles') + school()),
+    more: () => panel('', routes().filter(p => !mainNav().includes(p)).map(p => row(box(menu[p][1]), menu[p][0], '', '', 'go:' + p)).join('') + row(box('person', 'orange'), 'Mon compte', names[r] + ' · ' + roles[r], '', 'roles') + school()),
     plan: () => tabs(days.map((s, i) => s.slice(0, 3) + ' ' + (14 + i)), day, 'day', 'days') + panel(days[day] + ' ' + (14 + day) + ' décembre', planList(day), r === 3 ? btn('schedule', 'Modifier', 'link') : ''),
     tasks: () => (r === 2 ? add('addTask', 'Donner un devoir') : tabs(['Tous', 'À faire', 'Terminés'], filter, 'filter')) + panel('', taskList()),
     grades: () => (r === 2 ? add('addGrade', 'Saisir les notes') : panel('Moyenne du trimestre', `<strong class="grade">${avg()} / 20</strong><p class="sub">Moyenne simple des évaluations publiées</p>`, btn('print', 'Imprimer', 'link'))) + panel('1er trimestre', d.grades[k].map((g, i) => r === 2 && g.s !== 0 ? '' : row(box(icons[g.s], colors[g.s]), subjects[g.s] + ' · ' + esc(g.label), esc(g.date), r === 2 ? pill('Modifier') : `<b class="grade">${g.values[0] ?? '–'}<small> /20</small></b>`, r === 2 ? 'editGrade:' + i : '')).join('')),
@@ -181,10 +177,41 @@ function detail () {
   return `<div>${btn('go:home', 'Accueil', 'link back')}<div class="between wrap"><h1>${page === 'att' && r === 2 ? 'Appel et assiduité' : labelFor(page)}</h1>${picker ? btn('kids', (r === 0 ? face(k ? 4 : 1, 27) + pupil().split(' ')[0] + ' · ' : '') + classes[k] + ic('down', 16), 'chip purple') : ''}</div></div>` + (content[page] ? content[page]() : extra())
 }
 
-function signedOut () {
-  close(); drawer.close(); page = 'signedout'; document.body.classList.remove('slim')
-  root.innerHTML = `<div class="choices">${logo}${panel('Choisir un profil', roles.map((t, h) => row(face(h, 44), t, names[h], '', 'role:' + h)).join(''))}<p class="empty">École Al Amal · Sfax<br><small>Démo partagée : les profils voient les mêmes données.</small></p></div>`
+function signedOut (message = '') {
+  close(); drawer.close(); page = 'signedout'; document.body.classList.remove('slim'); $('.sync').hidden = true
+  root.innerHTML = `<div class="choices">${logo}<section class="panel"><form data-form="login" class="stack" novalidate>
+<div><h2>Connexion</h2><span class="sub">Choisissez votre profil puis saisissez votre mot de passe.</span></div>
+<div class="profiles">${['Parent', 'Élève', 'Prof', 'Admin'].map((t, h) => btn('pick:' + h, face(h, 34) + `<span>${t}</span>`, 'pick').replace('type=', `aria-label="${roles[h]}" type=`)).join('')}</div>
+<label>Identifiant<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="60" required></label>
+<label>Mot de passe<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<p class="error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
+<button class="btn">Se connecter</button></form></section>
+<p class="empty">École Al Amal · Sfax<br><small>Pas encore de mot de passe ? Demandez-le à l’administration.</small></p></div>`
   window.scrollTo(0, 0)
+}
+
+// After an administrator sets a temporary password, the user picks their own.
+function mustChange () {
+  close(); drawer.close(); page = 'signedout'; document.body.classList.remove('slim'); $('.sync').hidden = true
+  root.innerHTML = `<div class="choices">${logo}<section class="panel">${passwordForm('firstPassword', true)}</section></div>`
+}
+const passwordForm = (name, first = false) => `<form data-form="${name}" class="stack">
+${first ? `<div><h2>Bienvenue, ${esc(names[r].split(' ')[0])} !</h2><span class="sub">Choisissez votre mot de passe personnel pour continuer.</span></div>` : ''}
+<input type="text" name="username" value="${usernames[r]}" autocomplete="username" hidden>
+<label>${first ? 'Mot de passe temporaire' : 'Mot de passe actuel'}<input name="current" type="password" autocomplete="current-password" required maxlength="128"></label>
+<label>Nouveau mot de passe<input name="next" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}" maxlength="128"></label>
+<label>Confirmer le nouveau mot de passe<input name="again" type="password" autocomplete="new-password" required minlength="${MIN_PASSWORD}" maxlength="128"></label>
+<small>Au moins ${MIN_PASSWORD} caractères.</small><p class="error" role="alert" hidden></p>
+<button class="btn">${first ? 'Continuer' : 'Changer le mot de passe'}</button>${first ? btn('signout', 'Se déconnecter', 'link mid') : ''}</form>`
+const suggest = () => { const a = 'abcdefghjkmnpqrstuvwxyz23456789', v = crypto.getRandomValues(new Uint8Array(10)); return [...v].map(x => a[x % a.length]).join('') }
+
+function enter () {
+  const user = getSession()?.user
+  if (!user) return signedOut()
+  r = user.role; k = 0
+  if (user.mustChange) return mustChange()
+  d = getState(); page = 'home'; render(); window.scrollTo(0, 0)
+  connect()
 }
 
 // ---- Dialogs --------------------------------------------------------------
@@ -219,7 +246,17 @@ function dispatch (action) {
     case 'drawer': if (mobileQuery.matches) openDrawer(); else { slim = !slim; render() } break
     case 'search': openDrawer(true); break
     case 'closeDrawer': drawer.close(); break
-    case 'signout': localStorage.removeItem(PROFILE); signedOut(); break
+    case 'signout':
+      if (status().pending && page !== 'signedout') form('Se déconnecter', 'signout', `<p>${status().pending} modification(s) n’ont pas encore été envoyées et seront perdues.</p>`, 'Se déconnecter quand même')
+      else { logout(); signedOut() }
+      break
+    case 'pick': { const f = root.querySelector('[data-form=login]'); f.elements.username.value = usernames[i]; root.querySelectorAll('.pick').forEach((b, h) => b.classList.toggle('on', h === i)); f.elements.password.focus(); break }
+    case 'password': modal('Changer le mot de passe', passwordForm('password')); break
+    case 'accounts':
+      modal('Comptes des profils', '<p class="empty">Chargement…</p>')
+      listAccounts().then(list => modal('Comptes des profils', list.map(u => row(face(u.role, 44), esc(u.name), roles[u.role] + ' · ' + esc(u.username), u.role === 3 ? pill('Vous', 'gray') : pill(u.mustChange ? 'Temporaire' : u.active ? 'Actif' : 'Inactif', u.mustChange ? 'orange' : u.active ? 'green' : 'gray'), u.role === 3 ? '' : 'acct:' + u.role)).join('') + '<div class="inset"><small>Choisissez un profil pour lui attribuer un mot de passe temporaire. La personne le remplacera à sa première connexion. Ses autres sessions seront fermées.</small></div>')).catch(e => modal('Comptes des profils', `<p class="error">${esc(e.message)}</p>`))
+      break
+    case 'acct': form(names[i], 'acct:' + i, row(face(i, 44), roles[i], 'Identifiant : ' + usernames[i]) + `<label>Mot de passe temporaire<input name="pw" type="text" value="${suggest()}" minlength="${MIN_PASSWORD}" maxlength="128" required autocomplete="off" spellcheck="false"></label><small>Communiquez-le à ${esc(names[i])} de façon privée.</small><p class="error" role="alert" hidden></p>`, 'Enregistrer'); break
     case 'silent': act({ type: 'silent' }); update(); break
     case 'language': act({ type: 'language' }); update('Langue des annonces mise à jour'); break
     case 'privacy': act({ type: 'privacy' }); update(); break
@@ -243,9 +280,8 @@ function dispatch (action) {
     case 'go': go(x); break
     case 'close': close(); break
     case 'print': window.print(); break
-    case 'roles': modal('Changer de profil', roles.map((t, h) => row(face(h, 44), t, names[h], h === r ? pill('Actif', 'green') : '', 'role:' + h)).join('') + `<div class="inset stack compact"><small>Démo · École Al Amal, Sfax<br>Les données fictives sont partagées entre les profils et les appareils.</small>${btn('reset', 'Réinitialiser la démo', 'link')}</div>`); break
+    case 'roles': modal('Mon compte', row(face(r, 48), names[r], roles[r] + ' · ' + usernames[r], pill('Connecté', 'green')) + row(box('settings'), 'Mot de passe', 'Changer mon mot de passe', '', 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Mots de passe des autres profils', '', 'accounts') : '') + row(box('signout', 'rose'), 'Se déconnecter', 'Pour changer de profil sur cet appareil', '', 'signout')); break
     case 'reset': form('Réinitialiser la démo', 'reset', 'Toutes les modifications de la démo seront effacées, sur tous les appareils.', 'Réinitialiser'); break
-    case 'role': r = i; k = 0; localStorage.setItem(PROFILE, String(r)); page = 'home'; go('home'); $('.railscroll').scrollTop = 0; break
     case 'kids': modal(r === 0 ? 'Mes enfants' : 'Choisir une classe', classes.map((t, h) => row(r === 0 ? face(h ? 4 : 1, 44) : box('users'), r === 0 ? sn(h, 0) : t, r === 0 ? t : d.students[h].length + ' élèves', h === k ? ic('check') : '', 'kid:' + h)).join('')); break
     case 'kid': k = i; filter = 0; update(); break
     case 'peopleList': go('people'); break
@@ -316,9 +352,32 @@ function invalid (el, message) {
   el.addEventListener('input', clear, { once: true }); el.addEventListener('change', clear, { once: true })
 }
 
+// Account forms talk to the server directly (they cannot work offline).
+async function account (f, a, i, v) {
+  const error = f.querySelector('.error'), submit = f.querySelector('button.btn'), label = submit?.textContent
+  const show = m => { if (error) { error.textContent = m; error.hidden = false } else toast(m) }
+  if (error) error.hidden = true
+  if (a === 'signout') { logout(); return signedOut() }
+  if (a === 'login' && (!v.username.trim() || !v.password)) return show('Saisissez votre identifiant et votre mot de passe.')
+  if ((a === 'password' || a === 'firstPassword') && v.next !== v.again) return show('Les deux nouveaux mots de passe ne correspondent pas.')
+  if (submit) { submit.disabled = true; submit.textContent = 'Patientez…' }
+  try {
+    if (a === 'login') { await login(v.username.trim(), v.password); return enter() }
+    if (a === 'firstPassword') { await changePassword(v.current, v.next); toast('Mot de passe enregistré'); return enter() }
+    if (a === 'password') { await changePassword(v.current, v.next); return update('Mot de passe modifié') }
+    if (a === 'acct') { await setAccountPassword(i, v.pw.trim()); dispatch('accounts'); return toast('Mot de passe temporaire enregistré') }
+  } catch (err) {
+    if (err.status === 401 && a !== 'login') return
+    show(err instanceof TypeError ? 'Connexion impossible. Vérifiez votre accès à Internet.' : err.message)
+  } finally {
+    if (submit?.isConnected) { submit.disabled = false; submit.textContent = label }
+  }
+}
+
 document.addEventListener('submit', e => {
   e.preventDefault()
   const f = e.target, [a, x] = f.dataset.form.split(':'), i = +x, v = Object.fromEntries(new FormData(f))
+  if (['login', 'firstPassword', 'password', 'acct', 'signout'].includes(a)) return account(f, a, i, v)
   for (const el of f.querySelectorAll('textarea,input[type=text]')) if (!el.value.trim()) return invalid(el, 'Ce champ est obligatoire.')
   for (const n in v) v[n] = v[n].trim()
   let ok = 'Enregistré'
@@ -351,8 +410,10 @@ document.addEventListener('submit', e => {
 // ---- Sync & boot ----------------------------------------------------------
 const badge = $('.sync')
 onChange(ev => {
-  if (ev.rejected) { d = getState(); render(); return toast(ev.rejected) }
+  if (ev.unauthorized) { if (page !== 'signedout') signedOut('Votre session a expiré. Veuillez vous reconnecter.'); return }
+  if (page === 'signedout') return
   d = getState()
+  if (ev.rejected) { render(); toast(ev.rejected) }
   badge.hidden = ev.online || !ev.pending
   badge.textContent = ev.pending + ' modification(s) en attente · hors ligne'
   if (!ev.remote) { if (page === 'settings') render(); return }
@@ -370,5 +431,4 @@ setupNative({
   }
 })
 if (isNative) document.documentElement.classList.add('native')
-if (hasProfile) render(); else signedOut()
-connect()
+enter()

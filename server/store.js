@@ -1,22 +1,40 @@
-// Persistence for the shared school state: Postgres when DATABASE_URL is set
-// (Railway), otherwise an in-memory copy for local development.
+// Persistence: the shared school state, the four profile accounts and their
+// sessions. Postgres when DATABASE_URL is set (Railway), otherwise in memory
+// for local development.
 import pg from 'pg'
 import { initial } from '../shared/initial.js'
+import { names, usernames } from '../shared/constants.js'
 
 const ID = 'al-amal'
+const seedUsers = () => usernames.map((username, role) => ({ role, username, name: names[role], hash: null, must_change: false }))
+
+function memoryStore () {
+  let doc = { state: initial(), version: 1 }
+  const users = seedUsers()
+  const sessions = new Map()
+  console.warn('DATABASE_URL not set: using in-memory storage (data resets on restart).')
+  return {
+    kind: 'memory',
+    read: async () => doc,
+    update: async fn => { doc = { state: fn(doc.state), version: doc.version + 1 }; return doc },
+    ping: async () => true,
+    users: async () => users.map(u => ({ ...u })),
+    userByName: async username => users.find(u => u.username === username) || null,
+    user: async role => users[role] || null,
+    setPassword: async (role, hash, mustChange) => { Object.assign(users[role], { hash, must_change: mustChange }) },
+    createSession: async (hash, role, expires) => { sessions.set(hash, { role, expires }) },
+    session: async hash => {
+      const s = sessions.get(hash)
+      if (!s || s.expires < Date.now()) return null
+      return { role: s.role }
+    },
+    deleteSession: async hash => { sessions.delete(hash) },
+    deleteSessionsFor: async (role, keep) => { for (const [h, s] of sessions) if (s.role === role && h !== keep) sessions.delete(h) }
+  }
+}
 
 export async function createStore (url = process.env.DATABASE_URL) {
-  if (!url) {
-    let doc = { state: initial(), version: 1 }
-    console.warn('DATABASE_URL not set: using in-memory storage (data resets on restart).')
-    return {
-      kind: 'memory',
-      read: async () => doc,
-      // fn receives the current doc and returns the next state (or throws).
-      update: async fn => { doc = { state: fn(doc.state), version: doc.version + 1 }; return doc },
-      ping: async () => true
-    }
-  }
+  if (!url) return memoryStore()
 
   const internal = /\.railway\.internal(:|\/|$)/.test(url) || /localhost|127\.0\.0\.1/.test(url)
   const pool = new pg.Pool({
@@ -30,16 +48,31 @@ export async function createStore (url = process.env.DATABASE_URL) {
     data jsonb NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
   )`)
-  await pool.query(
-    'INSERT INTO school_state (id, version, data) VALUES ($1, 1, $2) ON CONFLICT (id) DO NOTHING',
-    [ID, initial()]
-  )
+  await pool.query(`CREATE TABLE IF NOT EXISTS accounts (
+    role integer PRIMARY KEY,
+    username text UNIQUE NOT NULL,
+    name text NOT NULL,
+    hash text,
+    must_change boolean NOT NULL DEFAULT false,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`)
+  await pool.query(`CREATE TABLE IF NOT EXISTS sessions (
+    token_hash text PRIMARY KEY,
+    role integer NOT NULL REFERENCES accounts(role) ON DELETE CASCADE,
+    expires_at timestamptz NOT NULL
+  )`)
+  await pool.query('INSERT INTO school_state (id, version, data) VALUES ($1, 1, $2) ON CONFLICT (id) DO NOTHING', [ID, initial()])
+  for (const u of seedUsers()) {
+    await pool.query('INSERT INTO accounts (role, username, name) VALUES ($1, $2, $3) ON CONFLICT (role) DO NOTHING', [u.role, u.username, u.name])
+  }
+  await pool.query('DELETE FROM sessions WHERE expires_at < now()')
 
+  const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null
   return {
     kind: 'postgres',
     async read () {
-      const { rows } = await pool.query('SELECT version, data FROM school_state WHERE id = $1', [ID])
-      return { state: rows[0].data, version: rows[0].version }
+      const row = await one('SELECT version, data FROM school_state WHERE id = $1', [ID])
+      return { state: row.data, version: row.version }
     },
     async update (fn) {
       const client = await pool.connect()
@@ -58,6 +91,18 @@ export async function createStore (url = process.env.DATABASE_URL) {
         client.release()
       }
     },
-    ping: async () => { await pool.query('SELECT 1'); return true }
+    ping: async () => { await pool.query('SELECT 1'); return true },
+    users: async () => (await pool.query('SELECT role, username, name, hash, must_change FROM accounts ORDER BY role')).rows,
+    userByName: username => one('SELECT role, username, name, hash, must_change FROM accounts WHERE username = $1', [username]),
+    user: role => one('SELECT role, username, name, hash, must_change FROM accounts WHERE role = $1', [role]),
+    setPassword: async (role, hash, mustChange) => {
+      await pool.query('UPDATE accounts SET hash = $2, must_change = $3, updated_at = now() WHERE role = $1', [role, hash, mustChange])
+    },
+    createSession: async (hash, role, expires) => {
+      await pool.query('INSERT INTO sessions (token_hash, role, expires_at) VALUES ($1, $2, $3)', [hash, role, new Date(expires)])
+    },
+    session: hash => one('SELECT role FROM sessions WHERE token_hash = $1 AND expires_at > now()', [hash]),
+    deleteSession: async hash => { await pool.query('DELETE FROM sessions WHERE token_hash = $1', [hash]) },
+    deleteSessionsFor: async (role, keep) => { await pool.query('DELETE FROM sessions WHERE role = $1 AND token_hash <> $2', [role, keep || '']) }
   }
 }

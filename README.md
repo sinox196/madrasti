@@ -12,9 +12,9 @@ One codebase ships as:
 
 ```
 app/      Vite web app + Capacitor native shells (android/, ios/)
-server/   Node API: state, actions, live updates (SSE), serves app/dist
+server/   Node API: accounts, sessions, state, actions, live updates (SSE), serves app/dist
 shared/   Data model and reducer used by both the app and the server
-test/     Reducer tests (node --test)
+test/     Reducer and API tests (node --test)
 ```
 
 ## How data flows
@@ -24,19 +24,39 @@ The app applies it at once (works offline, changes are queued) and sends it to `
 the server runs the same reducer inside a Postgres transaction, then notifies every connected
 device through `GET /api/events`. A parent's phone sees the teacher's new homework within a second.
 
-The demo keeps the original prototype's **profile switcher** (Parent, Élève, Professeur,
-Administration) and the server enforces which profile may run which action. There is no login
-yet: anyone with the URL can use the shared demo.
+## Accounts and sign-in
+
+Each profile has its own account. The server takes the profile from the session token, never
+from the app, and checks which profile may run which action.
+
+| Profile | Username |
+| --- | --- |
+| Parent | `amel.trabelsi` |
+| Élève | `youssef.trabelsi` |
+| Professeur | `ines.mansour` |
+| Administration | `sami.benali` |
+
+1. **Administration:** on first start the server gives `sami.benali` a password: `ADMIN_PASSWORD`
+   if that variable is set (8+ characters), otherwise a random one printed once in the server logs
+   (`initial password: …`). A random password must be changed at first sign-in.
+2. The administration opens **Paramètres → Comptes des profils** and gives each profile a
+   temporary password (shared privately).
+3. Each person signs in and must choose their own password before continuing.
+   Anyone can change it later in **Paramètres → Mot de passe**.
+
+Passwords are hashed with scrypt; sessions last 30 days and are stored hashed. Changing or resetting
+a password signs that profile out of its other devices. Sign-in attempts are rate-limited.
+Only the administration can reset the demo data.
 
 ## Run locally
 
 ```bash
 npm install && npm --prefix app install
-npm --prefix app run build && npm start            # http://localhost:3000 (in-memory storage)
+npm --prefix app run build && ADMIN_PASSWORD=change-me-now npm start   # http://localhost:3000, in-memory
 ```
 
 For live reload, run `npm run dev` and `npm --prefix app run dev` (Vite proxies `/api`).
-Set `DATABASE_URL` to use Postgres. `npm test` runs the reducer tests.
+Set `DATABASE_URL` to use Postgres. `npm test` runs the reducer and API tests.
 
 ## Mobile apps
 

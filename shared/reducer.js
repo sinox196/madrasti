@@ -33,7 +33,7 @@ const mark = v => {
 // Which demo profiles may run each action (0 parent, 1 élève, 2 prof, 3 admin).
 const ALL = [0, 1, 2, 3]
 const allowed = {
-  silent: ALL, language: ALL, privacy: [0, 1], readAlerts: ALL, seen: ALL, chat: ALL, reset: ALL,
+  silent: ALL, language: ALL, privacy: [0, 1], readAlerts: ALL, seen: ALL, chat: ALL, reset: [3],
   meal: [0], club: [0], toggleTask: [0, 1], justify: [0], complaint: [0], request: [0], book: [0], pay: [0, 3],
   validate: [3], ready: [3], ticket: [3], addNews: [3], addStudent: [3], schedule: [3],
   approve: [2, 3], exam: [2, 3], remark: [2, 3],
