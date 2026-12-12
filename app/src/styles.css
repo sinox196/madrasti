@@ -68,3 +68,4 @@ html{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 .link.mid{justify-content:center;width:100%}
 @media(max-width:400px){.choices{margin:4vh auto;padding:14px}.choices .panel{padding:18px}.pick span{font-size:12px}}
 .choices{padding-top:max(20px,env(safe-area-inset-top))}
+.checks{border:1px solid var(--line);border-radius:14px;padding:10px 14px 12px;margin:0;display:grid;gap:4px;max-height:260px;overflow:auto}.checks legend{font-weight:bold;font-size:14px;padding:0 6px}.checkline{display:flex;align-items:center;gap:10px;font-size:15px;padding:6px 0}.checkline input{width:20px;height:20px;flex:none;padding:0;accent-color:var(--purple)}.danger{color:#cf4866}

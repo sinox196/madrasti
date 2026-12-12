@@ -1,35 +1,34 @@
-// Persistence: the shared school state, the four profile accounts and their
-// sessions. Postgres when DATABASE_URL is set (Railway), otherwise in memory
-// for local development.
+// Persistence: the school state (one JSON document), the account credentials
+// and the sessions. Postgres when DATABASE_URL is set (Railway), otherwise in
+// memory for local development.
 import pg from 'pg'
 import { initial } from '../shared/initial.js'
-import { names, usernames } from '../shared/constants.js'
 
 const ID = 'school'
-const seedUsers = () => usernames.map((username, role) => ({ role, username, name: names[role], hash: null, must_change: false }))
 
 function memoryStore () {
   let doc = { state: initial(), version: 1 }
-  const users = seedUsers()
-  const sessions = new Map()
+  const creds = new Map() // id -> { id, username, hash, must_change }
+  const sessions = new Map() // token hash -> { uid, expires, dev }
   console.warn('DATABASE_URL not set: using in-memory storage (data resets on restart).')
   return {
     kind: 'memory',
     read: async () => doc,
     update: async fn => { doc = { state: fn(doc.state), version: doc.version + 1 }; return doc },
     ping: async () => true,
-    users: async () => users.map(u => ({ ...u })),
-    userByName: async username => users.find(u => u.username === username) || null,
-    user: async role => users[role] || null,
-    setPassword: async (role, hash, mustChange) => { Object.assign(users[role], { hash, must_change: mustChange }) },
-    createSession: async (hash, role, expires, dev = false) => { sessions.set(hash, { role, expires, dev }) },
-    session: async hash => {
-      const s = sessions.get(hash)
-      if (!s || s.expires < Date.now()) return null
-      return { role: s.role, dev: s.dev }
+    credentials: async () => [...creds.values()].map(c => ({ ...c })),
+    credByName: async username => [...creds.values()].find(c => c.username === username) || null,
+    cred: async id => creds.get(id) || null,
+    createCred: async c => {
+      if ([...creds.values()].some(x => x.username === c.username)) throw Object.assign(new Error('duplicate'), { code: '23505' })
+      creds.set(c.id, { ...c })
     },
+    setPassword: async (id, hash, mustChange) => { Object.assign(creds.get(id), { hash, must_change: mustChange }) },
+    removeCred: async id => { creds.delete(id); for (const [h, s] of sessions) if (s.uid === id) sessions.delete(h) },
+    createSession: async (hash, uid, expires, dev = false) => { sessions.set(hash, { uid, expires, dev }) },
+    session: async hash => { const s = sessions.get(hash); return s && s.expires > Date.now() ? { uid: s.uid, dev: s.dev } : null },
     deleteSession: async hash => { sessions.delete(hash) },
-    deleteSessionsFor: async (role, keep) => { for (const [h, s] of sessions) if (s.role === role && h !== keep && !s.dev) sessions.delete(h) },
+    deleteSessionsFor: async (uid, keep) => { for (const [h, s] of sessions) if (s.uid === uid && h !== keep) sessions.delete(h) },
     deleteDevSessions: async () => { for (const [h, s] of sessions) if (s.dev) sessions.delete(h) }
   }
 }
@@ -44,34 +43,23 @@ export async function createStore (url = process.env.DATABASE_URL) {
     max: 5
   })
   await pool.query(`CREATE TABLE IF NOT EXISTS school_state (
-    id text PRIMARY KEY,
-    version integer NOT NULL,
-    data jsonb NOT NULL,
-    updated_at timestamptz NOT NULL DEFAULT now()
+    id text PRIMARY KEY, version integer NOT NULL, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
   )`)
-  await pool.query(`CREATE TABLE IF NOT EXISTS accounts (
-    role integer PRIMARY KEY,
-    username text UNIQUE NOT NULL,
-    name text NOT NULL,
-    hash text,
-    must_change boolean NOT NULL DEFAULT false,
-    updated_at timestamptz NOT NULL DEFAULT now()
+  // The first versions held demo data with four fixed accounts: start empty.
+  await pool.query('DROP TABLE IF EXISTS sessions, accounts')
+  await pool.query("DELETE FROM school_state WHERE id = 'al-amal' OR (id = $1 AND NOT (data ? 'users'))", [ID])
+  await pool.query(`CREATE TABLE IF NOT EXISTS credentials (
+    id text PRIMARY KEY, username text UNIQUE NOT NULL, hash text NOT NULL,
+    must_change boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now()
   )`)
-  await pool.query(`CREATE TABLE IF NOT EXISTS sessions (
-    token_hash text PRIMARY KEY,
-    role integer NOT NULL REFERENCES accounts(role) ON DELETE CASCADE,
-    expires_at timestamptz NOT NULL
+  await pool.query(`CREATE TABLE IF NOT EXISTS user_sessions (
+    token_hash text PRIMARY KEY, uid text NOT NULL, dev boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL
   )`)
-  // Earlier versions stored the state under a school-specific key.
-  await pool.query("UPDATE school_state SET id = $1 WHERE id = 'al-amal' AND NOT EXISTS (SELECT 1 FROM school_state WHERE id = $1)", [ID])
   await pool.query('INSERT INTO school_state (id, version, data) VALUES ($1, 1, $2) ON CONFLICT (id) DO NOTHING', [ID, initial()])
-  for (const u of seedUsers()) {
-    await pool.query('INSERT INTO accounts (role, username, name) VALUES ($1, $2, $3) ON CONFLICT (role) DO NOTHING', [u.role, u.username, u.name])
-  }
-  await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS dev boolean NOT NULL DEFAULT false')
-  await pool.query('DELETE FROM sessions WHERE expires_at < now()')
+  await pool.query('DELETE FROM user_sessions WHERE expires_at < now()')
 
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null
+  const cols = 'id, username, hash, must_change'
   return {
     kind: 'postgres',
     async read () {
@@ -96,18 +84,25 @@ export async function createStore (url = process.env.DATABASE_URL) {
       }
     },
     ping: async () => { await pool.query('SELECT 1'); return true },
-    users: async () => (await pool.query('SELECT role, username, name, hash, must_change FROM accounts ORDER BY role')).rows,
-    userByName: username => one('SELECT role, username, name, hash, must_change FROM accounts WHERE username = $1', [username]),
-    user: role => one('SELECT role, username, name, hash, must_change FROM accounts WHERE role = $1', [role]),
-    setPassword: async (role, hash, mustChange) => {
-      await pool.query('UPDATE accounts SET hash = $2, must_change = $3, updated_at = now() WHERE role = $1', [role, hash, mustChange])
+    credentials: async () => (await pool.query(`SELECT ${cols} FROM credentials`)).rows,
+    credByName: username => one(`SELECT ${cols} FROM credentials WHERE username = $1`, [username]),
+    cred: id => one(`SELECT ${cols} FROM credentials WHERE id = $1`, [id]),
+    createCred: async c => {
+      await pool.query('INSERT INTO credentials (id, username, hash, must_change) VALUES ($1, $2, $3, $4)', [c.id, c.username, c.hash, c.must_change])
     },
-    createSession: async (hash, role, expires, dev = false) => {
-      await pool.query('INSERT INTO sessions (token_hash, role, expires_at, dev) VALUES ($1, $2, $3, $4)', [hash, role, new Date(expires), dev])
+    setPassword: async (id, hash, mustChange) => {
+      await pool.query('UPDATE credentials SET hash = $2, must_change = $3, updated_at = now() WHERE id = $1', [id, hash, mustChange])
     },
-    session: hash => one('SELECT role, dev FROM sessions WHERE token_hash = $1 AND expires_at > now()', [hash]),
-    deleteSession: async hash => { await pool.query('DELETE FROM sessions WHERE token_hash = $1', [hash]) },
-    deleteSessionsFor: async (role, keep) => { await pool.query('DELETE FROM sessions WHERE role = $1 AND token_hash <> $2 AND NOT dev', [role, keep || '']) },
-    deleteDevSessions: async () => { await pool.query('DELETE FROM sessions WHERE dev') }
+    removeCred: async id => {
+      await pool.query('DELETE FROM credentials WHERE id = $1', [id])
+      await pool.query('DELETE FROM user_sessions WHERE uid = $1', [id])
+    },
+    createSession: async (hash, uid, expires, dev = false) => {
+      await pool.query('INSERT INTO user_sessions (token_hash, uid, dev, expires_at) VALUES ($1, $2, $3, $4)', [hash, uid, dev, new Date(expires)])
+    },
+    session: hash => one('SELECT uid, dev FROM user_sessions WHERE token_hash = $1 AND expires_at > now()', [hash]),
+    deleteSession: async hash => { await pool.query('DELETE FROM user_sessions WHERE token_hash = $1', [hash]) },
+    deleteSessionsFor: async (uid, keep) => { await pool.query('DELETE FROM user_sessions WHERE uid = $1 AND token_hash <> $2', [uid, keep || '']) },
+    deleteDevSessions: async () => { await pool.query('DELETE FROM user_sessions WHERE dev') }
   }
 }

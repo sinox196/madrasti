@@ -27,6 +27,9 @@ test('admin / admin works as the administration, without a forced password chang
   assert.equal(body.user.dev, true)
   assert.equal((await call('/api/state', null, body.token)).status, 200)
   assert.equal((await call('/api/accounts', null, body.token)).status, 200)
-  assert.equal((await call('/api/actions', { action: { type: 'addNews', title: 'Dev', text: 'Test' } }, body.token)).status, 200)
+  assert.equal((await call('/api/actions', { action: { type: 'addClass', name: '6ᵉ A' } }, body.token)).status, 200)
+  assert.equal((await call('/api/accounts', { role: 3, name: 'Direction', username: 'direction', password: 'temp-pass-1' }, body.token)).status, 200)
+  const state = (await call('/api/state', null, body.token)).body.state
+  assert.deepEqual([state.classes, state.users.map(u => u.username)], [['6ᵉ A'], ['direction']])
   assert.equal((await call('/api/password', { current: 'admin', next: 'something-else' }, body.token)).status, 403)
 })

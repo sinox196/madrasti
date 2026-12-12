@@ -6,8 +6,8 @@ import { apply, ActionError } from '../../shared/reducer.js'
 import { initial } from '../../shared/initial.js'
 
 const API = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-const CACHE = 'madrasti.cache.v1'
-const SESSION = 'madrasti.session.v1'
+const CACHE = 'madrasti.cache.v2'
+const SESSION = 'madrasti.session.v2'
 
 let session = null // { token, user: { role, username, name, mustChange } }
 let confirmed = initial() // last state acknowledged by the server
@@ -43,6 +43,8 @@ export const getState = () => state
 export const getSession = () => session
 export const onChange = f => listeners.add(f)
 export const status = () => ({ online, pending: outbox.length })
+// True once a copy of the school from the server is held (cached or fetched).
+export const synced = () => version > 0
 
 function saveSession (s) {
   session = s
@@ -88,7 +90,12 @@ export async function changePassword (current, next) {
 }
 export const publicSchool = () => request('/api/school', null, { auth: false })
 export const listAccounts = async () => (await request('/api/accounts')).accounts
-export const setAccountPassword = (role, password) => request('/api/accounts/password', { role, password })
+// Administration account routes; answers that carry the state are applied at once.
+export async function admin (path, body) {
+  const res = await request('/api/accounts' + path, body)
+  if (res.state && typeof res.version === 'number') { accept(res); rebase(); persist(); emit({ remote: true }) }
+  return res
+}
 
 // ---- State ----------------------------------------------------------------
 // Apply a change now; throws ActionError if the change is invalid.
