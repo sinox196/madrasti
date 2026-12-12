@@ -22,14 +22,15 @@ function memoryStore () {
     userByName: async username => users.find(u => u.username === username) || null,
     user: async role => users[role] || null,
     setPassword: async (role, hash, mustChange) => { Object.assign(users[role], { hash, must_change: mustChange }) },
-    createSession: async (hash, role, expires) => { sessions.set(hash, { role, expires }) },
+    createSession: async (hash, role, expires, dev = false) => { sessions.set(hash, { role, expires, dev }) },
     session: async hash => {
       const s = sessions.get(hash)
       if (!s || s.expires < Date.now()) return null
-      return { role: s.role }
+      return { role: s.role, dev: s.dev }
     },
     deleteSession: async hash => { sessions.delete(hash) },
-    deleteSessionsFor: async (role, keep) => { for (const [h, s] of sessions) if (s.role === role && h !== keep) sessions.delete(h) }
+    deleteSessionsFor: async (role, keep) => { for (const [h, s] of sessions) if (s.role === role && h !== keep && !s.dev) sessions.delete(h) },
+    deleteDevSessions: async () => { for (const [h, s] of sessions) if (s.dev) sessions.delete(h) }
   }
 }
 
@@ -67,6 +68,7 @@ export async function createStore (url = process.env.DATABASE_URL) {
   for (const u of seedUsers()) {
     await pool.query('INSERT INTO accounts (role, username, name) VALUES ($1, $2, $3) ON CONFLICT (role) DO NOTHING', [u.role, u.username, u.name])
   }
+  await pool.query('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS dev boolean NOT NULL DEFAULT false')
   await pool.query('DELETE FROM sessions WHERE expires_at < now()')
 
   const one = async (sql, args) => (await pool.query(sql, args)).rows[0] || null
@@ -100,11 +102,12 @@ export async function createStore (url = process.env.DATABASE_URL) {
     setPassword: async (role, hash, mustChange) => {
       await pool.query('UPDATE accounts SET hash = $2, must_change = $3, updated_at = now() WHERE role = $1', [role, hash, mustChange])
     },
-    createSession: async (hash, role, expires) => {
-      await pool.query('INSERT INTO sessions (token_hash, role, expires_at) VALUES ($1, $2, $3)', [hash, role, new Date(expires)])
+    createSession: async (hash, role, expires, dev = false) => {
+      await pool.query('INSERT INTO sessions (token_hash, role, expires_at, dev) VALUES ($1, $2, $3, $4)', [hash, role, new Date(expires), dev])
     },
-    session: hash => one('SELECT role FROM sessions WHERE token_hash = $1 AND expires_at > now()', [hash]),
+    session: hash => one('SELECT role, dev FROM sessions WHERE token_hash = $1 AND expires_at > now()', [hash]),
     deleteSession: async hash => { await pool.query('DELETE FROM sessions WHERE token_hash = $1', [hash]) },
-    deleteSessionsFor: async (role, keep) => { await pool.query('DELETE FROM sessions WHERE role = $1 AND token_hash <> $2', [role, keep || '']) }
+    deleteSessionsFor: async (role, keep) => { await pool.query('DELETE FROM sessions WHERE role = $1 AND token_hash <> $2 AND NOT dev', [role, keep || '']) },
+    deleteDevSessions: async () => { await pool.query('DELETE FROM sessions WHERE dev') }
   }
 }

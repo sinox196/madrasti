@@ -8,7 +8,7 @@ const base = `http://127.0.0.1:${PORT}`
 let proc
 
 before(async () => {
-  const env = { ...process.env, PORT: String(PORT), ADMIN_PASSWORD: 'admin-secret-1' }
+  const env = { ...process.env, PORT: String(PORT), ADMIN_PASSWORD: 'admin-secret-1', DEV_LOGIN: '0' }
   delete env.DATABASE_URL
   proc = spawn(process.execPath, ['server/index.js'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
   await new Promise(resolve => proc.stdout.on('data', b => String(b).includes('listening') && resolve()))
@@ -59,6 +59,10 @@ test('the profile comes from the session, not from the request', async () => {
   assert.equal(res.status, 403)
   assert.equal((await call('/api/accounts', null, parent)).status, 403)
   assert.equal((await call('/api/actions', { action: { type: 'addNews', title: 'Info', text: 'Bonjour' }, ctx: { k: 0 } }, admin)).status, 200)
+})
+
+test('the developer login is off unless DEV_LOGIN=1', async () => {
+  assert.equal((await call('/api/login', { username: 'admin', password: 'admin' })).status, 401)
 })
 
 test('logout ends the session', async () => {

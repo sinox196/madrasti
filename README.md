@@ -51,6 +51,11 @@ from the app, and checks which profile may run which action.
 3. Each person signs in and must choose their own password before continuing.
    Anyone can change it later in **Paramètres → Mot de passe**.
 
+**Developer login:** with `DEV_LOGIN=1`, username `admin` / password `admin` signs in as the
+administration (shown as "Développeur", no forced password change). It is on by default when
+running locally without a database. On a public server anyone can guess it: remove `DEV_LOGIN`
+(or set it to `0`) before real users join; that also ends existing developer sessions.
+
 Passwords are hashed with scrypt; sessions last 30 days and are stored hashed. Changing or resetting
 a password signs that profile out of its other devices. Sign-in attempts are rate-limited.
 Only the administration can reset the demo data (the school identity is kept).

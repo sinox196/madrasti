@@ -30,6 +30,13 @@ const TYPES = {
 }
 
 const store = await createStore()
+
+// Developer login "admin" / "admin", acting as the administration. On only when
+// DEV_LOGIN=1, or by default when running locally without a database.
+const DEV_LOGIN = process.env.DEV_LOGIN ? process.env.DEV_LOGIN === '1' : !process.env.DATABASE_URL
+if (DEV_LOGIN) console.warn('DEV_LOGIN is on: "admin" / "admin" signs in as the administration. Remove DEV_LOGIN to turn it off.')
+else await store.deleteDevSessions() // turning it off also ends existing developer sessions
+const devUser = { role: 3, username: 'admin', name: 'Développeur', mustChange: false, dev: true }
 const clients = new Set()
 let queue = Promise.resolve() // serialize state writes within this instance
 
@@ -90,7 +97,7 @@ function readBody (req) {
   })
 }
 
-const publicUser = u => ({ role: u.role, username: u.username, name: u.name, mustChange: !!u.must_change })
+const publicUser = (u, dev = false) => dev ? devUser : { role: u.role, username: u.username, name: u.name, mustChange: !!u.must_change }
 
 // Resolve the signed-in account from "Authorization: Bearer <token>".
 async function authenticate (req, { allowMustChange = false } = {}) {
@@ -98,8 +105,8 @@ async function authenticate (req, { allowMustChange = false } = {}) {
   const session = token && await store.session(tokenHash(token))
   if (!session) throw new ActionError('Session expirée. Veuillez vous reconnecter.', 401)
   const user = await store.user(session.role)
-  if (user.must_change && !allowMustChange) throw new ActionError('Choisissez un nouveau mot de passe pour continuer.', 403)
-  return { user, hash: tokenHash(token) }
+  if (user.must_change && !allowMustChange && !session.dev) throw new ActionError('Choisissez un nouveau mot de passe pour continuer.', 403)
+  return { user, hash: tokenHash(token), dev: !!session.dev }
 }
 
 function checkPassword (password) {
@@ -139,6 +146,11 @@ const routes = {
     const { username, password } = await readBody(req)
     const name = String(username || '').trim().toLowerCase().slice(0, 60)
     if (loginIpLimit(ip) || loginUserLimit(name)) throw new ActionError('Trop de tentatives. Réessayez dans quelques minutes.', 429)
+    if (DEV_LOGIN && name === 'admin' && password === 'admin') {
+      const token = newToken()
+      await store.createSession(tokenHash(token), 3, Date.now() + SESSION_DAYS * 864e5, true)
+      return { token, user: devUser }
+    }
     const user = name && await store.userByName(name)
     const ok = await verifyPassword(String(password || ''), user?.hash || dummyHash)
     if (!user?.hash || !ok) throw new ActionError('Identifiant ou mot de passe incorrect.', 401)
@@ -153,10 +165,11 @@ const routes = {
     return { ok: true }
   },
 
-  'GET /api/me': async req => ({ user: publicUser((await authenticate(req, { allowMustChange: true })).user) }),
+  'GET /api/me': async req => { const { user, dev } = await authenticate(req, { allowMustChange: true }); return { user: publicUser(user, dev) } },
 
   'POST /api/password': async req => {
-    const { user, hash } = await authenticate(req, { allowMustChange: true })
+    const { user, hash, dev } = await authenticate(req, { allowMustChange: true })
+    if (dev) throw new ActionError('Le compte développeur a un mot de passe fixe.', 403)
     const { current, next } = await readBody(req)
     if (!await verifyPassword(String(current || ''), user.hash)) throw new ActionError('Mot de passe actuel incorrect.', 400)
     if (checkPassword(next) === current) throw new ActionError('Choisissez un mot de passe différent de l’actuel.')

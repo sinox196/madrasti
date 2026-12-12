@@ -12,6 +12,10 @@ const esc = v => String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;'
 let d = getState(), r = getSession()?.user.role ?? 0, k = 0, page = 'home', day = 0, filter = 0, timer, chatWith = null
 
 const ctx = () => ({ r, k })
+// The developer login (admin / admin, when the server enables it) acts as the administration.
+const isDev = () => !!getSession()?.user.dev
+const myName = () => isDev() ? 'Développeur' : names[r]
+const myLogin = () => isDev() ? 'admin' : usernames[r]
 const act = action => { d = commit(action, ctx()); return d }
 
 // ---- Helpers --------------------------------------------------------------
@@ -74,7 +78,7 @@ function render () {
   const label = r === 3 ? 'Administration' : 'Espace ' + roles[r].toLowerCase()
   document.body.classList.toggle('slim', slim && !mobileQuery.matches)
   root.innerHTML = `<aside class="rail"><div class="railhead">${logo}</div><nav aria-label="Rubriques" class="railscroll">${links()}</nav>${school()}</aside>
-<main><header class="top"><div class="inner between"><div class="line leading">${iconButton('drawer', 'menu', mobileQuery.matches ? 'Ouvrir le menu' : slim ? 'Développer le menu' : 'Réduire le menu', 'circle hamburger')}<div class="phoneLogo">${logo}</div>${btn('roles', label + ic('down', 17), 'switch wide')}</div><div class="line tools">${btn('search', ic('search', 18) + '<span>Rechercher</span><kbd>Ctrl K</kbd>', 'finder wide')}${iconButton('alerts', 'bell', 'Notifications', `circle alarm ${d.read[r] || d.silent[r] ? '' : 'unread'}`)}<div class="split wide"></div>${btn('roles', face(r, 38) + `<span class="wide">${names[r]}</span><span class="roleSmall">${['Parent', 'Élève', 'Prof', 'Admin'][r]}</span>` + ic('down', 16), 'profile')}</div></div></header>
+<main><header class="top"><div class="inner between"><div class="line leading">${iconButton('drawer', 'menu', mobileQuery.matches ? 'Ouvrir le menu' : slim ? 'Développer le menu' : 'Réduire le menu', 'circle hamburger')}<div class="phoneLogo">${logo}</div>${btn('roles', label + ic('down', 17), 'switch wide')}</div><div class="line tools">${btn('search', ic('search', 18) + '<span>Rechercher</span><kbd>Ctrl K</kbd>', 'finder wide')}${iconButton('alerts', 'bell', 'Notifications', `circle alarm ${d.read[r] || d.silent[r] ? '' : 'unread'}`)}<div class="split wide"></div>${btn('roles', face(r, 38) + `<span class="wide">${myName()}</span><span class="roleSmall">${['Parent', 'Élève', 'Prof', 'Admin'][r]}</span>` + ic('down', 16), 'profile')}</div></div></header>
 <div class="body stack">${page === 'home' ? dashboard() : detail()}</div></main><nav aria-label="Accès rapide" class="bottom">${mainNav().map(p => nav(p, true)).join('')}</nav>`
   const rail = $('.railscroll'); rail.scrollTop = pos
   const current = rail.querySelector('.on')
@@ -82,7 +86,7 @@ function render () {
 }
 
 function openDrawer (search = false) {
-  drawer.innerHTML = `<div class="drawerhead between">${logo}${iconButton('closeDrawer', 'x', 'Fermer le menu')}</div><div class="drawerbody">${btn('roles', face(r, 40) + txt(names[r], roles[r] + ' · ' + schoolName()) + ic('swap', 19), 'line identity')}${searchBar()}<nav aria-label="Menu des rubriques">${links()}</nav></div>`
+  drawer.innerHTML = `<div class="drawerhead between">${logo}${iconButton('closeDrawer', 'x', 'Fermer le menu')}</div><div class="drawerbody">${btn('roles', face(r, 40) + txt(myName(), roles[r] + ' · ' + schoolName()) + ic('swap', 19), 'line identity')}${searchBar()}<nav aria-label="Menu des rubriques">${links()}</nav></div>`
   drawer.showModal(); $('.drawerbody').scrollTop = 0; if (search) drawer.querySelector('input').focus()
 }
 function adapt () { slim = tabletQuery.matches; drawer.close(); render() }
@@ -108,7 +112,7 @@ function hero () {
   const pick = r === 0
     ? btn('kids', face(k ? 4 : 1, 33) + `<span class="childname">${pupil()} <small><span class="dot"> · </span>${classes[k]}</small></span>` + ic('down', 16), 'child line')
     : btn(r === 3 ? 'peopleList' : student ? 'go:plan' : 'kids', ic(student ? 'cap' : 'school') + (r === 3 ? schoolName() : student ? 'Classe de 6ᵉ A' : 'Maths · ' + classes[k]) + (r === 2 ? ic('down', 16) : ''), 'child line')
-  return `<section class="hero">${scene}<div><div class="line date">${ic('calendar', 17)}Lundi 14 décembre 2026</div><h1>Bonjour, ${names[r].split(' ')[0]} !</h1>${pick}</div></section>`
+  return `<section class="hero">${scene}<div><div class="line date">${ic('calendar', 17)}Lundi 14 décembre 2026</div><h1>Bonjour, ${myName().split(' ')[0]} !</h1>${pick}</div></section>`
 }
 
 function dashboard () {
@@ -155,7 +159,7 @@ function extra () {
     case 'clubs': return panel('Clubs de l’école', clubs.map(([t, b, icon], h) => row(box(icon, colors[h]), t, b, r === 0 ? btn('club:' + h, d.clubs[k][h] ? 'Annuler' : 'Inscrire', 'link') : r === 1 ? (d.clubs[k][h] ? pill('Inscrit', 'green') : '') : pill(d.clubs.filter(a => a[h]).length + ' inscrit(s)'))).join(''))
     case 'bills': return panel('Factures de décembre', childList().map(h => row(box('ticket'), sn(h, 0), d.amounts[h] + ' DT · N° 2026-12-0' + (h + 1), pill(d.fees[h] ? 'Réglée' : 'À payer', d.fees[h] ? 'green' : 'orange'), 'pay:' + h)).join('')) + panel('Historique des paiements', childList().map(h => (d.fees[h] ? receipt(h, 'Décembre') : '') + receipt(h, 'Novembre') + receipt(h, 'Octobre')).join(''))
     case 'requests': return panel('À traiter · ' + pending(), [['Documents', 'docs', d.requests.filter(q => !q.ready).length], ['Rendez-vous', 'meet', d.appointments.filter(q => q.with === 3 && !q.ok).length], ['Réclamations', 'complaints', d.complaints.filter(q => !q.reply).length], ...classes.map((s, h) => ['Justificatifs · ' + s, 'att', d.attendance.filter(a => a.k === h && a.state !== 'Présent' && a.reason && !a.valid).length])].map(([title, p, n], h) => row(box(menu[p][1], colors[h]), title, '', pill(n, n ? 'orange' : 'gray'), h >= 3 ? 'checkGroup:' + (h - 3) : 'go:' + p)).join(''))
-    case 'settings': return panel('Mon compte', row(face(r, 46), names[r], roles[r] + ' · ' + usernames[r], '', 'roles') + row(box('settings', 'purple'), 'Mot de passe', 'Changer mon mot de passe', pill('Modifier'), 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Activer un compte, réinitialiser un mot de passe', pill('Gérer'), 'accounts') : '')) + (r === 3 ? panel('Établissement', row(box('school', 'blue'), schoolName(), schoolLine() || 'Ville et année scolaire non renseignées', pill('Modifier'), 'schoolForm')) : '') + panel('Préférences', '' + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Se déconnecter de cet appareil', '', 'signout') + (r === 3 ? row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset') : '')) + syncPanel()
+    case 'settings': return panel('Mon compte', row(face(r, 46), myName(), roles[r] + ' · ' + myLogin(), '', 'roles') + (isDev() ? '' : row(box('settings', 'purple'), 'Mot de passe', 'Changer mon mot de passe', pill('Modifier'), 'password')) + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Activer un compte, réinitialiser un mot de passe', pill('Gérer'), 'accounts') : '')) + (r === 3 ? panel('Établissement', row(box('school', 'blue'), schoolName(), schoolLine() || 'Ville et année scolaire non renseignées', pill('Modifier'), 'schoolForm')) : '') + panel('Préférences', '' + row(box('bell', 'blue'), 'Notifications', 'Pastille dans l’en-tête', pill(d.silent[r] ? 'Masquée' : 'Visible', d.silent[r] ? 'gray' : 'green'), 'silent') + row(box('globe', 'orange'), 'Langue des annonces', 'Annonces initiales de l’école', pill(d.arabic[r] ? 'العربية' : 'Français'), 'language')) + panel('Confidentialité', row(box('person', 'green'), 'Masquer la moyenne', 'Sur l’écran d’accueil', pill(d.private[r] ? 'Oui' : 'Non'), 'privacy').repeat(r < 2 ? 1 : 0) + row(box('signout', 'rose'), 'Déconnexion', 'Se déconnecter de cet appareil', '', 'signout') + (r === 3 ? row(box('swap', 'gray'), 'Réinitialiser la démo', 'Effacer les modifications pour tous', '', 'reset') : '')) + syncPanel()
   }
 }
 function syncPanel () {
@@ -165,7 +169,7 @@ function syncPanel () {
 
 function detail () {
   const add = (a, t) => btn(a, ic('plus', 18) + t), content = {
-    more: () => panel('', routes().filter(p => !mainNav().includes(p)).map(p => row(box(menu[p][1]), menu[p][0], '', '', 'go:' + p)).join('') + row(box('person', 'orange'), 'Mon compte', names[r] + ' · ' + roles[r], '', 'roles') + school()),
+    more: () => panel('', routes().filter(p => !mainNav().includes(p)).map(p => row(box(menu[p][1]), menu[p][0], '', '', 'go:' + p)).join('') + row(box('person', 'orange'), 'Mon compte', myName() + ' · ' + roles[r], '', 'roles') + school()),
     plan: () => tabs(days.map((s, i) => s.slice(0, 3) + ' ' + (14 + i)), day, 'day', 'days') + panel(days[day] + ' ' + (14 + day) + ' décembre', planList(day), r === 3 ? btn('schedule', 'Modifier', 'link') : ''),
     tasks: () => (r === 2 ? add('addTask', 'Donner un devoir') : tabs(['Tous', 'À faire', 'Terminés'], filter, 'filter')) + panel('', taskList()),
     grades: () => (r === 2 ? add('addGrade', 'Saisir les notes') : panel('Moyenne du trimestre', `<strong class="grade">${avg()} / 20</strong><p class="sub">Moyenne simple des évaluations publiées</p>`, btn('print', 'Imprimer', 'link'))) + panel('1er trimestre', d.grades[k].map((g, i) => r === 2 && g.s !== 0 ? '' : row(box(icons[g.s], colors[g.s]), subjects[g.s] + ' · ' + esc(g.label), esc(g.date), r === 2 ? pill('Modifier') : `<b class="grade">${g.values[0] ?? '–'}<small> /20</small></b>`, r === 2 ? 'editGrade:' + i : '')).join('')),
@@ -295,7 +299,7 @@ function dispatch (action) {
     case 'go': go(x); break
     case 'close': close(); break
     case 'print': window.print(); break
-    case 'roles': modal('Mon compte', row(face(r, 48), names[r], roles[r] + ' · ' + usernames[r], pill('Connecté', 'green')) + row(box('settings'), 'Mot de passe', 'Changer mon mot de passe', '', 'password') + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Mots de passe des autres profils', '', 'accounts') : '') + row(box('signout', 'rose'), 'Se déconnecter', 'Pour changer de profil sur cet appareil', '', 'signout')); break
+    case 'roles': modal('Mon compte', row(face(r, 48), myName(), roles[r] + ' · ' + myLogin(), pill(isDev() ? 'Développeur' : 'Connecté', isDev() ? 'orange' : 'green')) + (isDev() ? '' : row(box('settings'), 'Mot de passe', 'Changer mon mot de passe', '', 'password')) + (r === 3 ? row(box('users', 'green'), 'Comptes des profils', 'Mots de passe des autres profils', '', 'accounts') : '') + row(box('signout', 'rose'), 'Se déconnecter', 'Pour changer de profil sur cet appareil', '', 'signout')); break
     case 'reset': form('Réinitialiser la démo', 'reset', 'Toutes les modifications de la démo seront effacées, sur tous les appareils.', 'Réinitialiser'); break
     case 'kids': modal(r === 0 ? 'Mes enfants' : 'Choisir une classe', classes.map((t, h) => row(r === 0 ? face(h ? 4 : 1, 44) : box('users'), r === 0 ? sn(h, 0) : t, r === 0 ? t : d.students[h].length + ' élèves', h === k ? ic('check') : '', 'kid:' + h)).join('')); break
     case 'kid': k = i; filter = 0; update(); break
