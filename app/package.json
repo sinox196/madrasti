@@ -1,0 +1,26 @@
+{
+  "name": "madrasti-app",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:native": "vite build --mode native && cap sync",
+    "icons": "node scripts/icons.mjs",
+    "android": "npm run build:native && cap open android",
+    "ios": "npm run build:native && cap open ios"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.0",
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/splash-screen": "^9.0.2"
+  }
+}

@@ -1,0 +1,9 @@
+**/node_modules
+app/dist
+app/android
+app/ios
+app/assets
+.git
+.github
+test
+*.md

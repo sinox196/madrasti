@@ -1,0 +1,19 @@
+{
+  "name": "madrasti",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Madrasti: school app for parents, students, teachers and administration (web, iOS, Android) with its API.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm --prefix app ci && npm --prefix app run build",
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Madrasti</string>
+    <string name="title_activity_main">Madrasti</string>
+    <string name="package_name">tn.alamal.madrasti</string>
+    <string name="custom_url_scheme">tn.alamal.madrasti</string>
+</resources>

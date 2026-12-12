@@ -1,0 +1,18 @@
+node_modules/
+app/dist/
+.env
+.env.*
+!.env.example
+!app/.env.native
+*.log
+.DS_Store
+# native build outputs
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+app/android/capacitor-cordova-android-plugins/build/
+app/ios/App/Pods/
+app/ios/App/build/
+app/ios/DerivedData/
+xcuserdata/

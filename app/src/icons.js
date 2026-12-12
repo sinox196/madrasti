@@ -1,0 +1,13 @@
+// Stroke icon set (24×24 paths) used across the app.
+export const paths={
+home:"M3 10 12 3l9 7v10q0 1-1 1h-5v-7H9v7H4q-1 0-1-1Z",calendar:"M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M7 3v4m10-4v4M3 10h18M8 14h1m3 0h1m3 0h1M8 17h1m3 0h1",book:"M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",tasks:"M8 4H5q-2 0-2 2v14q0 2 2 2h14q2 0 2-2V6q0-2-2-2h-3M9 2h6q1 0 1 1v3H8V3q0-1 1-1M8 14l3 3 5-6",chart:"M4 21v-7h3v7ZM11 21V9h3v12ZM18 21V4h3v17Z",person:"M15 21v-2a6 5 0 0 0-6-5H7a6 5 0 0 0-6 5v2M12 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0M15 11l2.5 2.5L23 8",chat:"M21 11a9 8.5 0 1 1-16.6-4.6A9 8.5 0 0 1 21 11M5 16l-2 5 6-2M8 10h8m-8 4h5",bell:"M18 9a6 6 0 0 0-12 0q0 5-3 8h18q-3-3-3-8M10 20q2 3 4 0M12 2v1",down:"m6 9 6 6 6-6",meg:"M3 10v5h5l12 5V4L8 9H3v1M8 9v6M5 15l2 6h3l-2-6M22 10v4",wallet:"M20 9V6H5a2 2 0 0 1 0-4h12v4M3 4v15q0 2 2 2h15v-5M21 10h-5a3 3 0 0 0 0 6h5ZM16 13h.2",file:"M4 4q0-2 2-2h8l6 6v12q0 2-2 2H6q-2 0-2-2ZM14 2v6h6M8 12h8m-8 4h6",users:"M15 21v-2a6 5 0 0 0-6-5H7a6 5 0 0 0-6 5v2M12 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0M16 3q6 4 0 8M18 14q5 1 5 7",more:"M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z",school:"M8 21V7l4-3 4 3v14M12 4V1h4M2 21h20M3 21V10h5m8 0h5v11M11 21v-5h2v5M12 9v2",math:"M3 6h7M6.5 2.5v7M14 6h7M4 15l5 5m0-5-5 5m10-4h7m-7 4h7",science:"M8 3h8M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M7 14q2-1 5 0t5 0",globe:"M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M2 12h20M12 2q-9 10 0 20 9-10 0-20",pen:"m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1ZM14 5l5 5M4 15l5 5",clock:"M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0M12 6v6l4 2",check:"m4 12 5 5L20 6",x:"m6 6 12 12M6 18 18 6",plus:"M12 4v16M4 12h16",star:"m12 2 3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z",swap:"M4 8h16l-4-4M20 16H4l4 4",cap:"M2 9l10-5 10 5-10 5ZM6 11v6q6 5 12 0v-6M22 9v7"}
+Object.assign(paths,{
+ menu:'M3 5h18M3 12h14M3 19h18',search:'M17 17l5 5M19 10a8.5 8.5 0 1 0-17 0 8.5 8.5 0 0 0 17 0',
+ bus:'M4 18V6q0-3 3-3h10q3 0 3 3v12H4Zm2 0v3m12-3v3M4 12h16M4 7h16M7 15h1m8 0h1M2 8v3m20-3v3',
+ lunch:'M3 3v5q0 4 4 4t4-4V3m-4 0v18m13 0V3q-5 2-5 12h5',
+ settings:'M3 6h5m4 0h9M3 18h10m4 0h4M12 6a2 2 0 1 0-4 0 2 2 0 0 0 4 0m5 12a2 2 0 1 0-4 0 2 2 0 0 0 4 0',
+ heart:'M12 21 3 12C-2 5 7 0 12 7c5-7 14-2 9 5Z',ticket:'M4 3h16v19l-4-3-4 3-4-3-4 3ZM8 8h8M8 13h5',
+ signout:'M9 3H4v18h5M9 12h12m-5-5 5 5-5 5',folder:'M2 20V4h8l2 3h10v13Z'
+})
+export const ic=(n,s=21)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[n]}"/></svg>`
+export const box=(n,c='purple',s=22)=>`<span class="box ${c}">${ic(n,s)}</span>`
